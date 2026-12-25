@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8">
-<title>異能大富豪 通信対戦 v0.9.12 β</title>
+<title>異能大富豪 通信対戦 v0.9.13 β</title>
 <meta name="claude:search" content="3人のCPUと遊ぶ大富豪ゲーム。ラウンドごとにローグライクのように特殊能力を獲得し、順位ポイントの合計で勝者を決める。緑の卓のカードゲーム。">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
@@ -107,8 +107,19 @@ button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visi
 #chatInput{min-width:0;flex:1;background:#fff;color:#14241e;border:1px solid #b4c8be;border-radius:6px;padding:9px;font:16px system-ui,sans-serif}
 #chatSend{min-width:65px;min-height:44px;border:0;border-radius:6px;background:var(--gold);color:var(--black);font-weight:700}
 #chatNotice{font-size:11px;opacity:.85;margin:4px 0 0}
+
+.p{position:relative}
+.playerSettings{position:absolute;top:4px;right:5px;z-index:2}
+.playerSettings summary{list-style:none;cursor:pointer;display:grid;place-items:center;min-width:30px;min-height:30px;border-radius:6px;background:#ffffff1b;color:var(--ink);font-size:18px}
+.playerSettings summary::-webkit-details-marker{display:none}
+.playerSettings .settingsBody{position:absolute;top:34px;right:0;min-width:170px;background:#10382e;border:1px solid var(--gold);border-radius:8px;padding:10px;box-shadow:0 5px 16px #0008;font-size:13px;color:#fff;white-space:nowrap}
+.playerSettings label{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.playerSettings input{width:20px;height:20px;accent-color:var(--gold)}
+#me{padding-right:40px}
+#cpus .p{padding-right:34px}
+.aiBadge{font-size:10px;color:var(--gold);font-weight:700}
 </style></head><body><div id="lobby" style="max-width:720px;margin:auto;padding:14px"></div><main id="gamearea" style="display:none">
-<h1>異能大富豪 <small class="version">v0.9.12 β</small></h1>
+<h1>異能大富豪 <small class="version">v0.9.13 β</small></h1>
 <div class="gameTop"><div id="info"></div><button id="cancelMatch" type="button" hidden>対戦中止</button></div><details class="strength"><summary>カードの強さ早見表（タップで表示）</summary>
 <div class="scale normal"><span>弱</span><span class="arrow">→</span><span class="rank">3</span><span class="rank">4</span><span class="rank">5</span><span class="rank">6</span><span class="rank">7</span><span class="rank">8</span><span class="rank">9</span><span class="rank">10</span><span class="rank">J</span><span class="rank">Q</span><span class="rank">K</span><span class="rank">A</span><span class="rank">2</span><span class="rank">JK</span><span class="arrow">→</span><span>強</span></div>
 <div class="scale reverse"><span>弱</span><span class="arrow">→</span><span class="rank">2</span><span class="rank">A</span><span class="rank">K</span><span class="rank">Q</span><span class="rank">J</span><span class="rank">10</span><span class="rank">9</span><span class="rank">8</span><span class="rank">7</span><span class="rank">6</span><span class="rank">5</span><span class="rank">4</span><span class="rank">3</span><span class="rank">JK</span><span class="arrow">→</span><span>強</span></div>
@@ -127,8 +138,9 @@ let ROUNDS=5,PICKS=1;
   let actor=0, prompt=null, pending=null, promptSerial=0, guestView=null, guestSelection=new Set();
   const TURN_LIMIT_MS=60000;
   let hostDeadline=0,hostTurnTimer=null,remoteTurnTimer=null,abilityDeadline=0;
-  const VERSION="v0.9.12 β";
+  const VERSION="v0.9.13 β";
   const abilityPrompts=new Map(),abilityPending=new Map(),abilityWaiting=new Set();
+  let localAiMode=false;
   let resultScreen=null;
   let visualSequence=0,visualEvents=[],lastVisualSequence=0;
   function broadcastVisual(kind,label){
@@ -192,10 +204,30 @@ let ROUNDS=5,PICKS=1;
   });
   const safe=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
   const human=p=>!p.cpu;
+  const aiControlled=p=>p.cpu||!!p.aiMode;
+  function aiMenu(i,own){return `<details class="playerSettings"><summary aria-label="${own?'自分':'プレイヤー'}の設定" title="設定">⚙</summary><div class="settingsBody">${own?`<label>AIモード <input type="checkbox" data-ai-toggle="1" ${localAiMode?'checked':''}></label>`:`<span>AIモード：${P[i]?.aiMode?'ON':'OFF'}</span>`}</div></details>`}
+  function guestAiMenu(ai){return `<details class="playerSettings"><summary aria-label="自分の設定" title="設定">⚙</summary><div class="settingsBody"><label>AIモード <input type="checkbox" data-ai-toggle="1" ${ai?'checked':''}></label></div></details>`}
+  function setAiMode(i,on){
+    if(!host||!P[i]||P[i].cpu)return;
+    P[i].aiMode=!!on;
+    if(i===0)localAiMode=!!on;
+    if(on){
+      if(i===0&&hostAbilityFinish)hostAbilityFinish("__timeout__");
+      const ab=abilityPending.get(i);if(ab){const choice=ab.choices[rnd(ab.choices.length)];ab.finish(choice)}
+      if(pending?.player===i&&prompt?.kind==='hand'&&prompt.label==='play')finishRemotePrompt(ai(P[i]));
+      if(i===0&&mode==='play'&&done){const f=done;mode=done=null;sel.clear();f(ai(P[0]))}
+    }
+    sync();render();
+  }
+  $('gamearea').addEventListener('change',e=>{
+    if(!e.target.matches('[data-ai-toggle]'))return;
+    if(host)setAiMode(0,e.target.checked);
+    else if(connection?.open){localAiMode=e.target.checked;connection.send({t:'aiMode',enabled:localAiMode})}
+  });
   const status=t=>{if(!started)$('lobby').insertAdjacentHTML('afterbegin',`<p>${safe(t)}</p>`)};
-  const remoteView=i=>({t:'state',me:i,round,rounds:ROUNDS,turn,rev,field,logs:logs.slice(0,12),players:P.map(p=>({n:p.n,pts:p.pts,count:p.hand.length,rank:ranks.indexOf(p.i)+1,abilities:p.i==i?[...p.ab]:null})),hand:P[i].hand.map((c,j)=>({...c,index:j,dim:!usable(c,P[i],!!P[i].useBr)})),prompt:abilityPrompts.get(i)||(prompt&&prompt.player==i?prompt:null),waitingAbility:abilityWaiting.has(i),result:resultScreen,visuals:visualEvents,actions:{dup:!!P[i].dup,swap:!!P[i].swap,hidden:!!P[i].hidden,sp:P[i].sp||0,l7:!!P[i].l7,born:!!P[i].born,eight:!!P[i].eight,fused:!!P[i].fused,br:P[i].br||0,useBr:!!P[i].useBr,forced:!!P[i].forced,stash:(P[i].stash||[]).length},abilities:AB});
+  const remoteView=i=>({t:'state',me:i,round,rounds:ROUNDS,turn,rev,field,logs:logs.slice(0,12),players:P.map(p=>({n:p.n,pts:p.pts,count:p.hand.length,ai:!!p.aiMode,rank:ranks.indexOf(p.i)+1,abilities:p.i==i?[...p.ab]:null})),hand:P[i].hand.map((c,j)=>({...c,index:j,dim:!usable(c,P[i],!!P[i].useBr)})),prompt:abilityPrompts.get(i)||(prompt&&prompt.player==i?prompt:null),waitingAbility:abilityWaiting.has(i),result:resultScreen,visuals:visualEvents,actions:{dup:!!P[i].dup,swap:!!P[i].swap,hidden:!!P[i].hidden,sp:P[i].sp||0,l7:!!P[i].l7,born:!!P[i].born,eight:!!P[i].eight,fused:!!P[i].fused,br:P[i].br||0,useBr:!!P[i].useBr,forced:!!P[i].forced,stash:(P[i].stash||[]).length},abilities:AB});
   function sync(){if(!host||!started)return;P.forEach((p,i)=>{if(i&&p.conn?.open)p.conn.send(remoteView(i))});}
-  function lobbyView(){if(host&&!started){const r=$('sr'),a=$('sa');if(r&&a){ROUNDS=Number(r.value)||ROUNDS;PICKS=Number(a.value)||PICKS}}const names=P.filter(p=>p.conn||p.i==0).map(p=>safe(p.n));$('lobby').innerHTML=`<h1>異能大富豪 通信対戦 <small class="version">v0.9.12 β</small></h1><p>部屋番号：<strong>${safe(roomCode)}</strong></p><div class="row">${names.map(n=>`<div class="p">${n}</div>`).join('')}</div>`+(host?`<label>ラウンド数 <select id="sr">${opts([1,3,5,7,10],ROUNDS)}</select></label> <label>能力獲得数 <select id="sa">${opts([1,2,3],PICKS)}</select></label><p><button class="b" id="start" ${names.length<2?'disabled':''}>開始（空席はCPU）</button></p>`:'<p>ホストの開始を待っています</p>');if(host){$('sr').onchange=e=>{ROUNDS=Number(e.target.value)};$('sa').onchange=e=>{PICKS=Number(e.target.value)};$('start').onclick=()=>{ROUNDS=+$('sr').value;PICKS=+$('sa').value;started=true;$('cancelMatch').hidden=false;P.forEach((p,i)=>{p.cpu=!(i==0||p.conn?.open)});$('lobby').style.display='none';$('gamearea').style.display='block';sync();game()};}}
+  function lobbyView(){if(host&&!started){const r=$('sr'),a=$('sa');if(r&&a){ROUNDS=Number(r.value)||ROUNDS;PICKS=Number(a.value)||PICKS}}const names=P.filter(p=>p.conn||p.i==0).map(p=>safe(p.n));$('lobby').innerHTML=`<h1>異能大富豪 通信対戦 <small class="version">v0.9.13 β</small></h1><p>部屋番号：<strong>${safe(roomCode)}</strong></p><div class="row">${names.map(n=>`<div class="p">${n}</div>`).join('')}</div>`+(host?`<label>ラウンド数 <select id="sr">${opts([1,3,5,7,10],ROUNDS)}</select></label> <label>能力獲得数 <select id="sa">${opts([1,2,3],PICKS)}</select></label><p><button class="b" id="start" ${names.length<2?'disabled':''}>開始（空席はCPU）</button></p>`:'<p>ホストの開始を待っています</p>');if(host){$('sr').onchange=e=>{ROUNDS=Number(e.target.value)};$('sa').onchange=e=>{PICKS=Number(e.target.value)};$('start').onclick=()=>{ROUNDS=+$('sr').value;PICKS=+$('sa').value;started=true;$('cancelMatch').hidden=false;P.forEach((p,i)=>{p.cpu=!(i==0||p.conn?.open)});$('lobby').style.display='none';$('gamearea').style.display='block';sync();game()};}}
   function cancelMatch(){
     if(!host||!started)return;
     if(!window.confirm('対戦を中止しますか？\n全員の対戦が終了し、現在の進行状況は失われます。'))return;
@@ -203,10 +235,10 @@ let ROUNDS=5,PICKS=1;
     setTimeout(()=>{peer?.destroy();window.location.reload()},180);
   }
   $('cancelMatch').addEventListener('click',cancelMatch);
-  function hostCreate(){if(!window.Peer)return status('PeerJSを読み込めません');host=true;roomCode=String(1000+Math.random()*9000|0);peer=new Peer('inou-daifugo-'+roomCode);peer.on('open',()=>{P[0].n=($('nick').value.trim()||'ホスト').slice(0,12);P[0].cpu=false;lobbyView()});peer.on('error',e=>status('接続エラー：'+e.type));peer.on('connection',c=>{c.on('data',d=>{let i=P.findIndex(p=>p.conn===c);if(d?.t=='chat'&&i>0){acceptChat(i,d.text);return}if(d?.t=='join'){if(started||P.filter(p=>p.conn).length>=3){c.send({t:'full'});return}i=P.findIndex((p,j)=>j>0&&!p.conn);if(i<0)return;P[i].conn=c;P[i].cpu=false;P[i].n=String(d.name||'参加者').slice(0,12);c.send({t:'seat',i});c.send({t:'chatHistory',messages:chatHistory});lobbyView();P.forEach((p,j)=>{if(j&&p.conn?.open)p.conn.send({t:'lobby',names:P.filter(q=>q.conn||q.i==0).map(q=>q.n),code:roomCode})})}else if(d?.t=='answer'&&i==pending?.player&&d.serial==pending.serial){pending.resolve(d);pending=null}else if(d?.t==='action'&&abilityPending.has(i)&&d.serial===abilityPrompts.get(i)?.serial){
+  function hostCreate(){if(!window.Peer)return status('PeerJSを読み込めません');host=true;roomCode=String(1000+Math.random()*9000|0);peer=new Peer('inou-daifugo-'+roomCode);peer.on('open',()=>{P[0].n=($('nick').value.trim()||'ホスト').slice(0,12);P[0].cpu=false;lobbyView()});peer.on('error',e=>status('接続エラー：'+e.type));peer.on('connection',c=>{c.on('data',d=>{let i=P.findIndex(p=>p.conn===c);if(d?.t==='aiMode'&&i>0){setAiMode(i,d.enabled===true);return}if(d?.t=='chat'&&i>0){acceptChat(i,d.text);return}if(d?.t=='join'){if(started||P.filter(p=>p.conn).length>=3){c.send({t:'full'});return}i=P.findIndex((p,j)=>j>0&&!p.conn);if(i<0)return;P[i].conn=c;P[i].cpu=false;P[i].n=String(d.name||'参加者').slice(0,12);c.send({t:'seat',i});c.send({t:'chatHistory',messages:chatHistory});lobbyView();P.forEach((p,j)=>{if(j&&p.conn?.open)p.conn.send({t:'lobby',names:P.filter(q=>q.conn||q.i==0).map(q=>q.n),code:roomCode})})}else if(d?.t=='answer'&&i==pending?.player&&d.serial==pending.serial){pending.resolve(d);pending=null}else if(d?.t==='action'&&abilityPending.has(i)&&d.serial===abilityPrompts.get(i)?.serial){
       const entry=abilityPending.get(i);if(d.choice==='modal'&&(entry.choices.includes(d.key)||d.key==='re'&&entry.again))entry.finish(d.key);
      }else if(d?.t==='action'&&i==actor&&prompt?.player==i&&d.serial==prompt.serial){remoteAction(i,d)}});c.on('close',()=>{const i=P.findIndex(p=>p.conn===c);if(i<1)return;P[i].conn=null;P[i].cpu=true;if(!started)lobbyView();else{P[i].n+='(CPU)';if(abilityPending.has(i))abilityPending.get(i).finish('__timeout__');if(pending?.player==i){pending.resolve({choice:'cancel',indices:[]});pending=null}sync()}})})}
-  function joinRoom(){if(!window.Peer)return status('PeerJSを読み込めません');roomCode=$('code').value.trim();if(!/^\d{4}$/.test(roomCode))return status('4桁の部屋番号を入力してください');peer=new Peer();peer.on('error',e=>status('接続エラー：'+e.type));peer.on('open',()=>{connection=peer.connect('inou-daifugo-'+roomCode,{reliable:true});connection.on('open',()=>connection.send({t:'join',name:($('nick').value.trim()||'参加者').slice(0,12)}));connection.on('data',d=>{if(d.t=='chat'){receiveChat(d.msg)}else if(d.t=='chatHistory'){for(const m of d.messages||[])receiveChat(m)}else if(d.t=='lobby'){$('lobby').innerHTML=`<h1>部屋 ${safe(d.code)}</h1><p>${d.names.map(safe).join(' / ')}</p><p>開始を待っています</p>`}else if(d.t=='state'){started=true;$('lobby').style.display='none';$('gamearea').style.display='block';if(d.prompt?.serial!==lastGuestPromptSerial){guestSelection.clear();lastGuestPromptSerial=d.prompt?.serial??null}if(guestView?.result&&!d.result&&d.round===guestView.result.round){d.result=guestView.result}guestView=d;drawGuest();receiveVisuals(d.visuals)}else if(d.t=='roundResult'){if(guestView){guestView={...guestView,result:d.result,prompt:null};drawGuest()}}else if(d.t=='finished'){if(d.result){guestView={...guestView,result:d.result,prompt:null};drawGuest()}else if(!guestView?.result)$('act').innerHTML='<section class="resultPanel">対戦終了。ホストの次の開始を待っています。</section>'}else if(d.t=='cancelled'){guestView=null;$('hand').innerHTML='';$('act').innerHTML='<section class="resultPanel"><h2>対戦が中止されました</h2><p>ホストが対戦を中止しました。新しい部屋に参加してください。</p></section>'}else if(d.t=='full')status('満員または開始済みです')});connection.on('close',()=>status('ホストとの接続が切れました'))})}
+  function joinRoom(){if(!window.Peer)return status('PeerJSを読み込めません');roomCode=$('code').value.trim();if(!/^\d{4}$/.test(roomCode))return status('4桁の部屋番号を入力してください');peer=new Peer();peer.on('error',e=>status('接続エラー：'+e.type));peer.on('open',()=>{connection=peer.connect('inou-daifugo-'+roomCode,{reliable:true});connection.on('open',()=>connection.send({t:'join',name:($('nick').value.trim()||'参加者').slice(0,12)}));connection.on('data',d=>{if(d.t=='chat'){receiveChat(d.msg)}else if(d.t=='chatHistory'){for(const m of d.messages||[])receiveChat(m)}else if(d.t=='lobby'){$('lobby').innerHTML=`<h1>部屋 ${safe(d.code)}</h1><p>${d.names.map(safe).join(' / ')}</p><p>開始を待っています</p>`}else if(d.t=='state'){started=true;$('lobby').style.display='none';$('gamearea').style.display='block';if(d.prompt?.serial!==lastGuestPromptSerial){guestSelection.clear();lastGuestPromptSerial=d.prompt?.serial??null}if(guestView?.result&&!d.result&&d.round===guestView.result.round){d.result=guestView.result}guestView=d;localAiMode=!!d.players[d.me]?.ai;drawGuest();receiveVisuals(d.visuals)}else if(d.t=='roundResult'){if(guestView){guestView={...guestView,result:d.result,prompt:null};drawGuest()}}else if(d.t=='finished'){if(d.result){guestView={...guestView,result:d.result,prompt:null};drawGuest()}else if(!guestView?.result)$('act').innerHTML='<section class="resultPanel">対戦終了。ホストの次の開始を待っています。</section>'}else if(d.t=='cancelled'){guestView=null;$('hand').innerHTML='';$('act').innerHTML='<section class="resultPanel"><h2>対戦が中止されました</h2><p>ホストが対戦を中止しました。新しい部屋に参加してください。</p></section>'}else if(d.t=='full')status('満員または開始済みです')});connection.on('close',()=>status('ホストとの接続が切れました'))})}
   function guestSend(choice,indices=[],extra={}){if(connection?.open&&guestView?.prompt)connection.send({t:'action',serial:guestView.prompt.serial,choice,indices,...extra});guestSelection.clear()}
   function guestCanPlay(v,selected){
     if(!v?.prompt||v.prompt.kind!=='hand'||v.prompt.label!=='play'||!selected.length)return false;
@@ -224,12 +256,12 @@ let ROUNDS=5,PICKS=1;
     const r=ranks[0];
     return v.rev&&!v.actions?.useBr?r<f.r:r>f.r;
   }
-  function drawGuest(){const v=guestView;if(!v)return;document.body.classList.toggle("rev",!!v.rev);const pr=v.prompt;const mine=pr?.kind=='hand';const selected=[...guestSelection];const canSubmit=guestCanPlay(v,selected);const cards=v.hand;const cs=cards.filter(c=>guestSelection.has(c.index));$('info').textContent=`ラウンド ${v.round}/${v.rounds} ${v.rev?'革命中':''}`;
-    $('cpus').innerHTML=v.players.filter((p,i)=>i!=v.me).map(p=>`<div class="p ${v.turn==v.players.indexOf(p)?'turn':''}"><b>${safe(p.n)}</b> ${p.pts}点<br>${p.rank?p.rank+'位':p.count+'枚'}</div>`).join('');
-    $('me').innerHTML=`<b>${safe(v.players[v.me].n)}</b> ${v.players[v.me].pts}点<br>`+(v.players[v.me].abilities||[]).map(k=>`<b>${safe(AB[k]?.[0]||k)}</b>：${safe(AB[k]?.[1]||'')}`).join('<br>');
+  function drawGuest(){const v=guestView;if(!v)return;document.body.classList.toggle("rev",!!v.rev);const pr=v.prompt;const mine=pr?.kind=='hand'&&!localAiMode;const selected=[...guestSelection];const canSubmit=guestCanPlay(v,selected);const cards=v.hand;const cs=cards.filter(c=>guestSelection.has(c.index));$('info').textContent=`ラウンド ${v.round}/${v.rounds} ${v.rev?'革命中':''}`;
+    $('cpus').innerHTML=v.players.filter((p,i)=>i!=v.me).map(p=>`<div class="p ${v.turn==v.players.indexOf(p)?'turn':''}"><b>${safe(p.n)}</b> ${p.ai?'<span class="aiBadge">AI</span> ':''}${p.pts}点<br>${p.rank?p.rank+'位':p.count+'枚'}</div>`).join('');
+    $('me').innerHTML=guestAiMenu(localAiMode)+`<b>${safe(v.players[v.me].n)}</b> ${v.players[v.me].pts}点<br>`+(v.players[v.me].abilities||[]).map(k=>`<b>${safe(AB[k]?.[0]||k)}</b>：${safe(AB[k]?.[1]||'')}`).join('<br>');
     $('field').innerHTML=v.field?`<div>${safe(v.players[v.field.by].n)}の場</div><div class="row">${v.field.cards.map(c=>face(c)).join('')}</div>`:'場は空です';
     $('hand').innerHTML=cards.map(c=>face(c,(guestSelection.has(c.index)?'sel':'')+(pr?.label==='play'&&c.dim?' dim':''),`data-i="${c.index}"`)).join('');
-    $('log').textContent=v.logs.join(' / ');let h='';if(pr){if(pr.kind=='modal')h=`<div class="box" style="width:100%">${pr.deadline?'<div id="abilityCountdown" class="countdown"></div>':''}${pr.html}</div>`;else{h=`<div>${safe(pr.label)}</div>`;if(pr.label=='play'){h+=`<div id="turnCountdown" class="countdown"></div><button class="b" data-choice="play" ${canSubmit?'':'disabled'}>出す</button> <button class="b" data-choice="pass">パス</button>`;const p=v.players[v.me],owned=new Set(p.abilities||[]),flags=v.actions||{};
+    $('log').textContent=v.logs.join(' / ');let h='';if(pr){if(pr.kind=='modal')h=`<div class="box" style="width:100%">${pr.deadline?'<div id="abilityCountdown" class="countdown"></div>':''}${pr.html}</div>`;else{h=`<div>${safe(pr.label)}</div>`;if(pr.label=='play'&&!localAiMode){h+=`<div id="turnCountdown" class="countdown"></div><button class="b" data-choice="play" ${canSubmit?'':'disabled'}>出す</button> <button class="b" data-choice="pass">パス</button>`;const p=v.players[v.me],owned=new Set(p.abilities||[]),flags=v.actions||{};
       const btn=(key,label)=>` <button class="b" data-choice="${key}">${label}</button>`;
       if(owned.has('fuse')&&!flags.fused)h+=btn('fuse','合体');
       if(owned.has('br')&&flags.br>0&&v.rev)h+=btn('br','ルールブレイカー');
@@ -255,9 +287,9 @@ let ROUNDS=5,PICKS=1;
     if(action=='fuse'&&p.ab.has('fuse')&&!p.fused&&cs.length==2&&cs[0].r==cs[1].r&&cs[0].r<15){fuse(p,cs);sync();return}
     if(action=='play'&&legal(cs,p.useBr,p)&&!banned(p,cs)){finishRemotePrompt(cs)}else if(action=='pass'&&!(p.forced&&field&&can(p))){finishRemotePrompt(null)}
   }
-  function remoteAsk(i,label,need=1){return new Promise(resolve=>{const serial=++promptSerial;prompt={kind:'hand',player:i,serial,label,need,optional:label.includes('任意'),stash:P[i].stash?.length||0};pending={player:i,serial,resolve};if(label=='play'){prompt.deadline=Date.now()+TURN_LIMIT_MS;clearTimeout(remoteTurnTimer);remoteTurnTimer=setTimeout(()=>{if(pending?.serial==serial){say(`${P[i].n}は時間切れで自動パス`);finishRemotePrompt(null)}},TURN_LIMIT_MS)}sync()})}
+  function remoteAsk(i,label,need=1){if(label==='play'&&P[i].aiMode)return Promise.resolve(ai(P[i]));return new Promise(resolve=>{const serial=++promptSerial;prompt={kind:'hand',player:i,serial,label,need,optional:label.includes('任意'),stash:P[i].stash?.length||0};pending={player:i,serial,resolve};if(label=='play'){prompt.deadline=Date.now()+TURN_LIMIT_MS;clearTimeout(remoteTurnTimer);remoteTurnTimer=setTimeout(()=>{if(pending?.serial==serial){say(`${P[i].n}は時間切れで自動パス`);finishRemotePrompt(null)}},TURN_LIMIT_MS)}sync()})}
   function remoteModal(i,html){return new Promise(resolve=>{const serial=++promptSerial;prompt={kind:'modal',player:i,serial,html,deadline:abilityDeadline||undefined};pending={player:i,serial,resolve:d=>resolve(d.key)};sync()})}
-  $('lobby').innerHTML='<h1>異能大富豪 通信対戦 <small class="version">v0.9.12 β</small></h1><p><label>名前 <input id="nick" maxlength="12"></label></p><button class="b" id="create">部屋を作る</button><p><label>部屋番号 <input id="code" maxlength="4" inputmode="numeric"></label> <button class="b" id="join">参加</button></p>';
+  $('lobby').innerHTML='<h1>異能大富豪 通信対戦 <small class="version">v0.9.13 β</small></h1><p><label>名前 <input id="nick" maxlength="12"></label></p><button class="b" id="create">部屋を作る</button><p><label>部屋番号 <input id="code" maxlength="4" inputmode="numeric"></label> <button class="b" id="join">参加</button></p>';
   $('create').onclick=hostCreate;$('join').onclick=joinRoom;
 
 const opts=(a,v)=>a.map(n=>`<option ${n==v?"selected":""}>${n}</option>`).join("");
@@ -334,7 +366,7 @@ swap(p,c){p.hand.splice(p.hand.indexOf(c),1,mk(3+rnd(14)));p.swap=false;sort(p.h
 hide(p,c){p.hand.splice(p.hand.indexOf(c),1);p.sleeve=c;p.hidden=true;fired(p,"正直者（ウソ）")},
 born(p){p.hand.push({...((!rev||p.hand.at(-1).r==16)?p.hand.at(-1):p.hand[0])});p.born=true;sort(p.hand);fired(p,"切札の産声")},
 eight(p,c,cs=[c]){cs.forEach(x=>p.hand.splice(p.hand.indexOf(x),1,{r:8,s:x.s}));p.eight=true;sort(p.hand);fired(p,"見えざる八")}};
-let P=["あなた","CPUアオ","CPUベニ","CPUキン"].map((n,i)=>({i,n,hand:[],ab:new Set,pts:0,br:2}));
+let P=["あなた","CPUアオ","CPUベニ","CPUキン"].map((n,i)=>({i,n,hand:[],ab:new Set,pts:0,br:2,aiMode:false}));
 let skips=0,field=null,flip=false,rev=false,turn=0,round=0,ranks=[],logs=[],sel=new Set,mode=null,done=null,need=1,useBr=false,last=null;
 const rnd=n=>Math.random()*n|0,sleep=t=>new Promise(r=>setTimeout(r,t));
 const nm=r=>r==16?"JK":({11:"J",12:"Q",13:"K",14:"A",15:"2"}[r]||r);
@@ -384,14 +416,14 @@ function render(){
  document.body.classList.toggle("rev",rev);
  $("info").textContent=`ラウンド ${round}/${ROUNDS}　${rev?"革命中（弱い数字が勝つ）":"通常"}`;
  const st=p=>ranks.includes(p.i)?`${ranks.indexOf(p.i)+1}位で上がり`:`残り${p.hand.length}枚`;
- $("cpus").innerHTML=P.slice(1).map(p=>`<div class="p ${turn===p.i?"turn":""}"><b>${p.n}</b> ${p.pts}点<br>${st(p)}</div>`).join("");
+ $("cpus").innerHTML=P.slice(1).map(p=>`<div class="p ${turn===p.i?"turn":""}"><b>${p.n}</b> ${p.aiMode?'<span class="aiBadge">AI</span> ':''}${p.pts}点<br>${st(p)}${aiMenu(p.i,false)}</div>`).join("");
  const me=P[0];$("me").className="p"+(turn==0?" turn":"");
- $("me").innerHTML=`<b>あなた</b> ${me.pts}点・${st(me)}<br>`+[...me.ab].map(k=>`<b>${AB[k][0]}</b>${k=="br"?`(残${me.br})`:""}：${AB[k][1]}`).join("<br>");
+ $("me").innerHTML=aiMenu(0,true)+`<b>あなた</b> ${me.pts}点・${st(me)}<br>`+[...me.ab].map(k=>`<b>${AB[k][0]}</b>${k=="br"?`(残${me.br})`:""}：${AB[k][1]}`).join("<br>");
  $("field").innerHTML=field?`<div>${P[field.by].n}の場</div><div class="row">${field.cards.map(c=>face(c)).join("")}</div>`:"場は空です";
  $("field").innerHTML+=logs.slice(0,3).filter(t=>t.includes("能力が発動")).map(t=>`<b style="color:var(--gold)">${t}</b>`).join("");
  $("hand").innerHTML=me.hand.map((c,i)=>face(c,(sel.has(c)?"sel":"")+(mode=="play"&&!usable(c)?" dim":""),`data-i="${i}"`)).join("");
  let a="";const cs=[...sel];
- if(mode=="play"){const ok=legal(cs,useBr)&&!banned(me,cs);
+ if(mode=="play"&&!P[0].aiMode){const ok=legal(cs,useBr)&&!banned(me,cs);
   a=`<div id="turnCountdown" class="countdown"></div><button class="b" data-a="play" ${ok?"":"disabled"}>出す</button><button class="b" data-a="pass" ${me.forced&&field&&can(me)?"disabled":""}>パス</button>`;
   if(me.ab.has("fuse")&&!me.fused)a+=`<button class="b" data-a="fuse" ${cs.length==2&&cs[0].r==cs[1].r&&cs[0].r<15?"":"disabled"}>合体</button>`;
   if(me.ab.has("br")&&me.br&&rev)a+=`<button class="b ${useBr?"on":""}" data-a="br">ルールブレイカー${useBr?"使用中":""}</button>`;
@@ -449,7 +481,7 @@ async function play(p,cs,normal){
   if(++p.revs==2&&p.ab.has("star")){p.pts+=2;fired(p,"話題の革命家")}
   if(p.ab.has("tr_bx")){field.cut=true;fired(p,"狂気の革命家")}
   if(p.ab.has("bless")&&p.hand.length){let c=p.hand[rev?p.hand.length-1:0],r=16;
-   if(human(p)){c=(await ask("革命の恩恵：変化させるカードを選んでください"))[0];r=+await modal(`<b>何に変えますか？</b><div class="row">${[3,4,5,6,7,8,9,10,11,12,13,14,15,16].map(n=>`<button class="b" data-k="${n}">${nm(n)}</button>`).join("")}</div>`)}
+   if(human(p)&&!p.aiMode){c=(await ask("革命の恩恵：変化させるカードを選んでください"))[0];r=+await modal(`<b>何に変えますか？</b><div class="row">${[3,4,5,6,7,8,9,10,11,12,13,14,15,16].map(n=>`<button class="b" data-k="${n}">${nm(n)}</button>`).join("")}</div>`)}
    p.hand.splice(p.hand.indexOf(c),1,mk(r));sort(p.hand);fired(p,"革命の恩恵")}
   if(p.ab.has("tr_ax")&&p.hand.length){const c=p.cpu?p.hand[rev?0:p.hand.length-1]:(await ask("革命の分身：複製するカードを選んでください"))[0];p.hand.push({...c});sort(p.hand);fired(p,"革命の分身")}
   if(cs.length==3)fired(p,"革命家の兆候");
@@ -466,7 +498,7 @@ async function play(p,cs,normal){
   if(p.ab.has("g5x"))for(let t=cs.filter(c=>c.r==5).length;t&&p.hand.length;t--){const d=p.cpu?p.hand[rev?p.hand.length-1:0]:(await ask("5の大逆襲：1枚捨てられます（任意）"))?.[0];
    if(d){p.hand.splice(p.hand.indexOf(d),1);fired(p,"5の大逆襲");warn(p,[d]);end=d.r}}}
  if(p.ab.has("g9")&&r==9)for(let n=(p.ab.has("g9x")?2:1)*cs.filter(c=>c.r==9).length;n&&p.hand.length;n--){let c=p.hand[rev?p.hand.length-1:0],v=rev?-1:1;
-  if(human(p)){c=(await ask("9の錬金：数字を変えるカードを選べます（任意）"))?.[0];
+  if(human(p)&&!p.aiMode){c=(await ask("9の錬金：数字を変えるカードを選べます（任意）"))?.[0];
    if(c&&c.r<16)v=+await modal(`<b>${nm(c.r)}をどうしますか？</b><div class="row">${[-1,1].filter(d=>c.r+d>=3&&c.r+d<=15).map(d=>`<button class="b" data-k="${d}">${nm(c.r+d)}にする</button>`).join("")}</div>`)}
   if(c&&c.r<16&&c.r+v>=3&&c.r+v<=15){p.hand.splice(p.hand.indexOf(c),1,{r:c.r+v,s:c.s});sort(p.hand);fired(p,"9の錬金")}}
  if(p.ab.has("gq")&&r==12)for(let n=(p.ab.has("gqx")?2:1)*cs.filter(c=>c.r==12).length;n&&p.hand.length;n--){const o=P.filter(q=>q!=p&&alive(q));
@@ -486,7 +518,7 @@ async function play(p,cs,normal){
     if(a){p.hand.splice(p.hand.indexOf(a),1,b);q.hand.splice(q.hand.indexOf(b),1,a);sort(p.hand);sort(q.hand);fired(p,"6の天眼")}}}}
  if(p.ab.has("g6s")&&p.ab.has("g6")&&r==6&&p.hand.length&&P.some(q=>q!=p&&alive(q))){
   const q=p.seen||P.filter(q=>q!=p&&alive(q))[0];let c=q.hand.at(-1);
-  if(human(p)){const k=await modal(`<b>6の兆候：${q.n}のカード1枚を6にできます</b><div class="row">${q.hand.map((c,i)=>face(c,"",`data-k="${i}"`)).join("")}</div><button class="b" data-k="n">変えない</button>`);c=k=="n"?null:q.hand[+k]}
+  if(human(p)&&!p.aiMode){const k=await modal(`<b>6の兆候：${q.n}のカード1枚を6にできます</b><div class="row">${q.hand.map((c,i)=>face(c,"",`data-k="${i}"`)).join("")}</div><button class="b" data-k="n">変えない</button>`);c=k=="n"?null:q.hand[+k]}
   if(c){q.hand.splice(q.hand.indexOf(c),1,{r:6,s:c.s=="★"?"♠":c.s});sort(q.hand);fired(p,"6の兆候");hurt(q,"手札が変化したようだ。")}}}
  if(p.ab.has("g1c")&&!p.played&&r==14){field.cut=true;fired(p,"一番槍")}
  p.played=true;p.ones+=cs.filter(c=>c.r==14).length;
@@ -515,20 +547,21 @@ async function play(p,cs,normal){
 async function pass(p){say(`${p.n}：パス`);
  if(p.ab.has("fk")&&!p.faked){let c;if(!p.cpu)c=(await ask("フェイカー：複製するカードを選んでください"))[0];else c=p.hand[rev?0:p.hand.length-1];
   p.faked=true;p.hand.push({...c});sort(p.hand);fired(p,"フェイカー")}}
+let hostAbilityFinish=null;
 function timedAbilityChoice(p,choices,again,n){
  const html=`<b>ラウンド${round}：${p.n}の能力獲得（${n+1}/${PICKS}）</b>${choices.map(k=>`<button class="ab" data-k="${k}"><b>${AB[k][0]}</b><br>${AB[k][1]}</button>`).join('')}${again?'<button class="b" data-k="re">引き直す</button>':''}`;
  const deadline=Date.now()+TURN_LIMIT_MS;
  return new Promise(resolve=>{
    let settled=false,timer;
    const finish=choice=>{
-     if(settled)return;settled=true;clearTimeout(timer);if(choice!=='re')abilityWaiting.add(p.i);
+     if(settled)return;settled=true;if(p.i===0)hostAbilityFinish=null;clearTimeout(timer);if(choice!=='re')abilityWaiting.add(p.i);
      if(p.i===0){abilityDeadline=0;$('box').onclick=null;if(choice!=='re'){$('box').innerHTML='<p class="waitAbility" role="status">✓ 能力を選択しました。ほかのプレイヤーの選択を待っています。</p>'}else $('ov').style.display='none'}
      else{abilityPending.delete(p.i);abilityPrompts.delete(p.i);sync()}
      if(choice==='__timeout__'){choice=choices[rnd(choices.length)];say(`${p.n}は時間切れのため「${AB[choice][0]}」を自動獲得`)}
      resolve(choice);
    };
    timer=setTimeout(()=>finish('__timeout__'),TURN_LIMIT_MS);
-   if(p.i===0){abilityDeadline=deadline;$('box').innerHTML=`<div id="abilityCountdown" class="countdown"></div>`+html;$('ov').style.display='block';$('box').onclick=e=>{const b=e.target.closest('[data-k]');if(b&&(choices.includes(b.dataset.k)||b.dataset.k==='re'&&again))finish(b.dataset.k)};updateAbilityCountdown()}
+   if(p.i===0){hostAbilityFinish=finish;abilityDeadline=deadline;$('box').innerHTML=`<div id="abilityCountdown" class="countdown"></div>`+html;$('ov').style.display='block';$('box').onclick=e=>{const b=e.target.closest('[data-k]');if(b&&(choices.includes(b.dataset.k)||b.dataset.k==='re'&&again))finish(b.dataset.k)};updateAbilityCountdown()}
    else{const serial=++promptSerial;abilityPrompts.set(p.i,{kind:'modal',player:p.i,serial,html,deadline});abilityPending.set(p.i,{choices,again,finish});sync()}
  });
 }
@@ -550,7 +583,7 @@ async function playRound(){
      abilityWaiting.clear();
      await Promise.all(P.map(async p=>{
        let again=p.prize==4,k;
-       if(p.cpu){const choices=pool(p);k=choices[rnd(choices.length)]}
+       if(aiControlled(p)){const choices=pool(p);k=choices[rnd(choices.length)]}
        else{do{const choices=pool(p).slice(0,p.prize==1?4:3);k=await timedAbilityChoice(p,choices,again,n);if(k==='re')again=false}while(k==='re')}
        if(AB[k])p.ab.add(k);sync();
      }));
@@ -568,13 +601,13 @@ async function playRound(){
    if(p.ab.has("prank")&&Math.random()<p.hand.filter(c=>c.r==16).length*.08){const o=p.hand.filter(c=>c.r<16);if(o.length){const d=o[rnd(o.length)];p.hand.splice(p.hand.indexOf(d),1);fired(p,"道化の悪戯");warn(p,[d]);if(!p.hand.length){finish(p,d.r);turn=(turn+1)%4;continue}}}
    if(p.ab.has("pose")&&Math.random()<p.hand.filter(c=>c.r==16).length*.08){const q=P.filter(q=>q!=p&&alive(q)).sort((a,b)=>a.hand.length-b.hand.length)[0];if(q){q.hand.push(mk(3+rnd(14)));sort(q.hand);fired(p,"道化の雄姿");hurt(q,"手札が1枚増えたようだ。")}}
    if(p.ab.has("g7a")&&Math.random()<.2){const o=p.hand.filter(c=>c.r<16&&c.r!=7);if(o.length){const d=o[rnd(o.length)];p.hand.splice(p.hand.indexOf(d),1,{r:7,s:d.s});sort(p.hand);fired(p,"7の引力")}}
-   if(p.cpu&&p.ab.has("spade")&&p.sp){const c=p.hand.find(c=>c.r==3&&c.s!="♠");if(c)USE.spade(p,c)}
-   if(p.cpu&&p.ab.has("eight")&&!p.eight&&!field){const c=p.hand.find(c=>c.r==7||c.r==9);if(c)USE.eight(p,c)}
+   if(aiControlled(p)&&p.ab.has("spade")&&p.sp){const c=p.hand.find(c=>c.r==3&&c.s!="♠");if(c)USE.spade(p,c)}
+   if(aiControlled(p)&&p.ab.has("eight")&&!p.eight&&!field){const c=p.hand.find(c=>c.r==7||c.r==9);if(c)USE.eight(p,c)}
    if(field&&p.ab.has("lucky")&&Math.random()<.05){const down=r=>r==16?(rev?6:13):Math.max(3,Math.min(15,r+(rev?3:-3)));field.r=down(field.r);field.cards=field.cards.map(c=>({r:down(c.r),s:c.s}));fired(p,"おっとラッキー！")}
    p.stash.forEach(c=>c.r=3+rnd(13));
    if(p.i){const j=p.stash.findIndex(c=>p.hand.some(d=>d.r==c.r));if(j>=0)take(p,j)}
    actor=p.i;render();let cs,normal=false;
-   if(p.bound){}else if(human(p)){p.useBr=false;useBr=false;cs=await ask("play");normal=p.cpu?false:(p.i==0?useBr:p.useBr)}else{await sleep(800);cs=ai(p);normal=cs?.normal}if(!p.bound){if(p.forced&&!cs&&field)cs=can(p);p.forced=false}
+   if(p.bound){}else if(human(p)&&!p.aiMode){p.useBr=false;useBr=false;cs=await ask("play");normal=p.i==0?useBr:p.useBr}else{await sleep(p.cpu?800:250);cs=ai(p);normal=cs?.normal}if(!p.bound){if(p.forced&&!cs&&field)cs=can(p);p.forced=false}
    if(cs){passes=0;await play(p,cs,normal);if(field.r==8||field.cut){await sleep(700);say(field.cut?"場が流れた":"8切り！");if(field.r==8&&p.ab.has("chain"))p.chain=true;unflip();field=null;if(alive(p))continue}}
    else{passes++;if(p.bound){p.bound=false;say(`${p.n}は動けない…パス`);await sleep(700)}else await pass(p)}}
   if(field&&passes>=P.filter(q=>alive(q)&&q.i!=field.by).length){await sleep(600);turn=field.by;field=null;unflip();passes=0;skips=0;if(alive(P[turn]))continue}
