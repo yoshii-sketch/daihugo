@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8">
-<title>異能大富豪 通信対戦 v0.9.11 β</title>
+<title>異能大富豪 通信対戦 v0.9.12 β</title>
 <meta name="claude:search" content="3人のCPUと遊ぶ大富豪ゲーム。ラウンドごとにローグライクのように特殊能力を獲得し、順位ポイントの合計で勝者を決める。緑の卓のカードゲーム。">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
@@ -95,8 +95,20 @@ button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visi
 #cancelMatch{flex:0 0 auto;border:1px solid #e9aaa5;border-radius:7px;background:transparent;color:#ffdad6;font-size:12px;padding:7px 10px;min-height:38px}
 #cancelMatch:hover,#cancelMatch:focus-visible{background:#71322d}
 @media(max-width:540px){#cancelMatch{font-size:11px;padding:6px 8px}}
+
+#chatPanel{max-width:720px;margin:10px auto 16px;padding:0 10px;color:var(--ink)}
+#chatPanel details{background:var(--panel);border:1px solid #ffffff40;border-radius:10px;overflow:hidden}
+#chatPanel summary{padding:10px 12px;cursor:pointer;font-weight:700;color:var(--gold);min-height:44px}
+#chatPanel .chatBody{padding:0 10px 10px}
+#chatMessages{height:125px;overflow-y:auto;overscroll-behavior:contain;background:#0002;border-radius:6px;padding:7px;font-size:13px;line-height:1.5}
+#chatMessages .chatItem{padding:3px 2px;overflow-wrap:anywhere}
+#chatMessages .chatName{color:var(--gold);font-weight:700}
+#chatForm{display:flex;gap:6px;margin-top:8px}
+#chatInput{min-width:0;flex:1;background:#fff;color:#14241e;border:1px solid #b4c8be;border-radius:6px;padding:9px;font:16px system-ui,sans-serif}
+#chatSend{min-width:65px;min-height:44px;border:0;border-radius:6px;background:var(--gold);color:var(--black);font-weight:700}
+#chatNotice{font-size:11px;opacity:.85;margin:4px 0 0}
 </style></head><body><div id="lobby" style="max-width:720px;margin:auto;padding:14px"></div><main id="gamearea" style="display:none">
-<h1>異能大富豪 <small class="version">v0.9.11 β</small></h1>
+<h1>異能大富豪 <small class="version">v0.9.12 β</small></h1>
 <div class="gameTop"><div id="info"></div><button id="cancelMatch" type="button" hidden>対戦中止</button></div><details class="strength"><summary>カードの強さ早見表（タップで表示）</summary>
 <div class="scale normal"><span>弱</span><span class="arrow">→</span><span class="rank">3</span><span class="rank">4</span><span class="rank">5</span><span class="rank">6</span><span class="rank">7</span><span class="rank">8</span><span class="rank">9</span><span class="rank">10</span><span class="rank">J</span><span class="rank">Q</span><span class="rank">K</span><span class="rank">A</span><span class="rank">2</span><span class="rank">JK</span><span class="arrow">→</span><span>強</span></div>
 <div class="scale reverse"><span>弱</span><span class="arrow">→</span><span class="rank">2</span><span class="rank">A</span><span class="rank">K</span><span class="rank">Q</span><span class="rank">J</span><span class="rank">10</span><span class="rank">9</span><span class="rank">8</span><span class="rank">7</span><span class="rank">6</span><span class="rank">5</span><span class="rank">4</span><span class="rank">3</span><span class="rank">JK</span><span class="arrow">→</span><span>強</span></div>
@@ -106,7 +118,7 @@ button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visi
 <div class="row" id="hand"></div>
 <div class="row" id="act"></div>
 <div class="log" id="log" aria-live="polite"></div>
-</main><div id="ov"><div class="box" id="box"></div></div>
+</main><section id="chatPanel" aria-label="対戦チャット"><details id="chatDetails"><summary>チャット <span id="chatUnread" aria-live="polite"></span></summary><div class="chatBody"><div id="chatMessages" role="log" aria-live="polite" aria-relevant="additions"></div><form id="chatForm"><input id="chatInput" maxlength="120" autocomplete="off" placeholder="メッセージ（120文字以内）" aria-label="チャットメッセージ"><button id="chatSend" type="submit">送信</button></form><p id="chatNotice">同じ部屋の参加者に表示されます。</p></div></details></section><div id="ov"><div class="box" id="box"></div></div>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script><script>
 const $=i=>document.getElementById(i),PT=[5,3,1,0];
 let ROUNDS=5,PICKS=1;
@@ -115,7 +127,7 @@ let ROUNDS=5,PICKS=1;
   let actor=0, prompt=null, pending=null, promptSerial=0, guestView=null, guestSelection=new Set();
   const TURN_LIMIT_MS=60000;
   let hostDeadline=0,hostTurnTimer=null,remoteTurnTimer=null,abilityDeadline=0;
-  const VERSION="v0.9.11 β";
+  const VERSION="v0.9.12 β";
   const abilityPrompts=new Map(),abilityPending=new Map(),abilityWaiting=new Set();
   let resultScreen=null;
   let visualSequence=0,visualEvents=[],lastVisualSequence=0;
@@ -141,12 +153,49 @@ let ROUNDS=5,PICKS=1;
   function clearTurnTimeout(){clearTimeout(hostTurnTimer);hostTurnTimer=null;hostDeadline=0}
   function finishRemotePrompt(value){const f=pending;clearTimeout(remoteTurnTimer);remoteTurnTimer=null;pending=null;prompt=null;f?.resolve(value);sync()}
 
+  const chatHistory=[];
+  let chatSeq=0,chatLastSent=0,chatUnread=0;
+  function showChatMessage(msg){
+    if(!msg||typeof msg.text!=='string'||typeof msg.name!=='string')return;
+    const area=$('chatMessages');
+    const item=document.createElement('div');item.className='chatItem';
+    const name=document.createElement('span');name.className='chatName';name.textContent=msg.name+'：';
+    const text=document.createElement('span');text.textContent=msg.text;
+    item.append(name,text);area.append(item);
+    while(area.children.length>60)area.firstElementChild.remove();
+    area.scrollTop=area.scrollHeight;
+    if(!$('chatDetails').open){chatUnread++;$('chatUnread').textContent=`（未読${chatUnread}）`}
+  }
+  function acceptChat(playerIndex,text){
+    if(!host||typeof text!=='string')return;
+    text=text.trim().slice(0,120);
+    if(!text||!P[playerIndex]||P[playerIndex].cpu)return;
+    const now=Date.now(),p=P[playerIndex];
+    if(now-(p.chatLastSent||0)<700)return;
+    p.chatLastSent=now;
+    const msg={id:++chatSeq,name:p.n,text};
+    chatHistory.push(msg);if(chatHistory.length>60)chatHistory.shift();
+    showChatMessage(msg);
+    P.forEach((q,i)=>{if(i&&q.conn?.open)q.conn.send({t:'chat',msg})});
+  }
+  function receiveChat(msg){
+    if(!msg||!Number.isInteger(msg.id)||msg.id<=chatSeq)return;
+    chatSeq=msg.id;chatHistory.push(msg);if(chatHistory.length>60)chatHistory.shift();showChatMessage(msg);
+  }
+  $('chatDetails').addEventListener('toggle',()=>{if($('chatDetails').open){chatUnread=0;$('chatUnread').textContent=''}});
+  $('chatForm').addEventListener('submit',e=>{
+    e.preventDefault();const input=$('chatInput'),text=input.value.trim();if(!text)return;
+    if(host){if(!peer?.open)return;acceptChat(0,text)}
+    else if(connection?.open)connection.send({t:'chat',text:text.slice(0,120)});
+    else{$('chatNotice').textContent='部屋に接続してから送信してください。';return}
+    input.value='';
+  });
   const safe=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
   const human=p=>!p.cpu;
   const status=t=>{if(!started)$('lobby').insertAdjacentHTML('afterbegin',`<p>${safe(t)}</p>`)};
   const remoteView=i=>({t:'state',me:i,round,rounds:ROUNDS,turn,rev,field,logs:logs.slice(0,12),players:P.map(p=>({n:p.n,pts:p.pts,count:p.hand.length,rank:ranks.indexOf(p.i)+1,abilities:p.i==i?[...p.ab]:null})),hand:P[i].hand.map((c,j)=>({...c,index:j,dim:!usable(c,P[i],!!P[i].useBr)})),prompt:abilityPrompts.get(i)||(prompt&&prompt.player==i?prompt:null),waitingAbility:abilityWaiting.has(i),result:resultScreen,visuals:visualEvents,actions:{dup:!!P[i].dup,swap:!!P[i].swap,hidden:!!P[i].hidden,sp:P[i].sp||0,l7:!!P[i].l7,born:!!P[i].born,eight:!!P[i].eight,fused:!!P[i].fused,br:P[i].br||0,useBr:!!P[i].useBr,forced:!!P[i].forced,stash:(P[i].stash||[]).length},abilities:AB});
   function sync(){if(!host||!started)return;P.forEach((p,i)=>{if(i&&p.conn?.open)p.conn.send(remoteView(i))});}
-  function lobbyView(){if(host&&!started){const r=$('sr'),a=$('sa');if(r&&a){ROUNDS=Number(r.value)||ROUNDS;PICKS=Number(a.value)||PICKS}}const names=P.filter(p=>p.conn||p.i==0).map(p=>safe(p.n));$('lobby').innerHTML=`<h1>異能大富豪 通信対戦 <small class="version">v0.9.11 β</small></h1><p>部屋番号：<strong>${safe(roomCode)}</strong></p><div class="row">${names.map(n=>`<div class="p">${n}</div>`).join('')}</div>`+(host?`<label>ラウンド数 <select id="sr">${opts([1,3,5,7,10],ROUNDS)}</select></label> <label>能力獲得数 <select id="sa">${opts([1,2,3],PICKS)}</select></label><p><button class="b" id="start" ${names.length<2?'disabled':''}>開始（空席はCPU）</button></p>`:'<p>ホストの開始を待っています</p>');if(host){$('sr').onchange=e=>{ROUNDS=Number(e.target.value)};$('sa').onchange=e=>{PICKS=Number(e.target.value)};$('start').onclick=()=>{ROUNDS=+$('sr').value;PICKS=+$('sa').value;started=true;$('cancelMatch').hidden=false;P.forEach((p,i)=>{p.cpu=!(i==0||p.conn?.open)});$('lobby').style.display='none';$('gamearea').style.display='block';sync();game()};}}
+  function lobbyView(){if(host&&!started){const r=$('sr'),a=$('sa');if(r&&a){ROUNDS=Number(r.value)||ROUNDS;PICKS=Number(a.value)||PICKS}}const names=P.filter(p=>p.conn||p.i==0).map(p=>safe(p.n));$('lobby').innerHTML=`<h1>異能大富豪 通信対戦 <small class="version">v0.9.12 β</small></h1><p>部屋番号：<strong>${safe(roomCode)}</strong></p><div class="row">${names.map(n=>`<div class="p">${n}</div>`).join('')}</div>`+(host?`<label>ラウンド数 <select id="sr">${opts([1,3,5,7,10],ROUNDS)}</select></label> <label>能力獲得数 <select id="sa">${opts([1,2,3],PICKS)}</select></label><p><button class="b" id="start" ${names.length<2?'disabled':''}>開始（空席はCPU）</button></p>`:'<p>ホストの開始を待っています</p>');if(host){$('sr').onchange=e=>{ROUNDS=Number(e.target.value)};$('sa').onchange=e=>{PICKS=Number(e.target.value)};$('start').onclick=()=>{ROUNDS=+$('sr').value;PICKS=+$('sa').value;started=true;$('cancelMatch').hidden=false;P.forEach((p,i)=>{p.cpu=!(i==0||p.conn?.open)});$('lobby').style.display='none';$('gamearea').style.display='block';sync();game()};}}
   function cancelMatch(){
     if(!host||!started)return;
     if(!window.confirm('対戦を中止しますか？\n全員の対戦が終了し、現在の進行状況は失われます。'))return;
@@ -154,10 +203,10 @@ let ROUNDS=5,PICKS=1;
     setTimeout(()=>{peer?.destroy();window.location.reload()},180);
   }
   $('cancelMatch').addEventListener('click',cancelMatch);
-  function hostCreate(){if(!window.Peer)return status('PeerJSを読み込めません');host=true;roomCode=String(1000+Math.random()*9000|0);peer=new Peer('inou-daifugo-'+roomCode);peer.on('open',()=>{P[0].n=($('nick').value.trim()||'ホスト').slice(0,12);P[0].cpu=false;lobbyView()});peer.on('error',e=>status('接続エラー：'+e.type));peer.on('connection',c=>{c.on('data',d=>{let i=P.findIndex(p=>p.conn===c);if(d?.t=='join'){if(started||P.filter(p=>p.conn).length>=3){c.send({t:'full'});return}i=P.findIndex((p,j)=>j>0&&!p.conn);if(i<0)return;P[i].conn=c;P[i].cpu=false;P[i].n=String(d.name||'参加者').slice(0,12);c.send({t:'seat',i});lobbyView();P.forEach((p,j)=>{if(j&&p.conn?.open)p.conn.send({t:'lobby',names:P.filter(q=>q.conn||q.i==0).map(q=>q.n),code:roomCode})})}else if(d?.t=='answer'&&i==pending?.player&&d.serial==pending.serial){pending.resolve(d);pending=null}else if(d?.t==='action'&&abilityPending.has(i)&&d.serial===abilityPrompts.get(i)?.serial){
+  function hostCreate(){if(!window.Peer)return status('PeerJSを読み込めません');host=true;roomCode=String(1000+Math.random()*9000|0);peer=new Peer('inou-daifugo-'+roomCode);peer.on('open',()=>{P[0].n=($('nick').value.trim()||'ホスト').slice(0,12);P[0].cpu=false;lobbyView()});peer.on('error',e=>status('接続エラー：'+e.type));peer.on('connection',c=>{c.on('data',d=>{let i=P.findIndex(p=>p.conn===c);if(d?.t=='chat'&&i>0){acceptChat(i,d.text);return}if(d?.t=='join'){if(started||P.filter(p=>p.conn).length>=3){c.send({t:'full'});return}i=P.findIndex((p,j)=>j>0&&!p.conn);if(i<0)return;P[i].conn=c;P[i].cpu=false;P[i].n=String(d.name||'参加者').slice(0,12);c.send({t:'seat',i});c.send({t:'chatHistory',messages:chatHistory});lobbyView();P.forEach((p,j)=>{if(j&&p.conn?.open)p.conn.send({t:'lobby',names:P.filter(q=>q.conn||q.i==0).map(q=>q.n),code:roomCode})})}else if(d?.t=='answer'&&i==pending?.player&&d.serial==pending.serial){pending.resolve(d);pending=null}else if(d?.t==='action'&&abilityPending.has(i)&&d.serial===abilityPrompts.get(i)?.serial){
       const entry=abilityPending.get(i);if(d.choice==='modal'&&(entry.choices.includes(d.key)||d.key==='re'&&entry.again))entry.finish(d.key);
      }else if(d?.t==='action'&&i==actor&&prompt?.player==i&&d.serial==prompt.serial){remoteAction(i,d)}});c.on('close',()=>{const i=P.findIndex(p=>p.conn===c);if(i<1)return;P[i].conn=null;P[i].cpu=true;if(!started)lobbyView();else{P[i].n+='(CPU)';if(abilityPending.has(i))abilityPending.get(i).finish('__timeout__');if(pending?.player==i){pending.resolve({choice:'cancel',indices:[]});pending=null}sync()}})})}
-  function joinRoom(){if(!window.Peer)return status('PeerJSを読み込めません');roomCode=$('code').value.trim();if(!/^\d{4}$/.test(roomCode))return status('4桁の部屋番号を入力してください');peer=new Peer();peer.on('error',e=>status('接続エラー：'+e.type));peer.on('open',()=>{connection=peer.connect('inou-daifugo-'+roomCode,{reliable:true});connection.on('open',()=>connection.send({t:'join',name:($('nick').value.trim()||'参加者').slice(0,12)}));connection.on('data',d=>{if(d.t=='lobby'){$('lobby').innerHTML=`<h1>部屋 ${safe(d.code)}</h1><p>${d.names.map(safe).join(' / ')}</p><p>開始を待っています</p>`}else if(d.t=='state'){started=true;$('lobby').style.display='none';$('gamearea').style.display='block';if(d.prompt?.serial!==lastGuestPromptSerial){guestSelection.clear();lastGuestPromptSerial=d.prompt?.serial??null}if(guestView?.result&&!d.result&&d.round===guestView.result.round){d.result=guestView.result}guestView=d;drawGuest();receiveVisuals(d.visuals)}else if(d.t=='roundResult'){if(guestView){guestView={...guestView,result:d.result,prompt:null};drawGuest()}}else if(d.t=='finished'){if(d.result){guestView={...guestView,result:d.result,prompt:null};drawGuest()}else if(!guestView?.result)$('act').innerHTML='<section class="resultPanel">対戦終了。ホストの次の開始を待っています。</section>'}else if(d.t=='cancelled'){guestView=null;$('hand').innerHTML='';$('act').innerHTML='<section class="resultPanel"><h2>対戦が中止されました</h2><p>ホストが対戦を中止しました。新しい部屋に参加してください。</p></section>'}else if(d.t=='full')status('満員または開始済みです')});connection.on('close',()=>status('ホストとの接続が切れました'))})}
+  function joinRoom(){if(!window.Peer)return status('PeerJSを読み込めません');roomCode=$('code').value.trim();if(!/^\d{4}$/.test(roomCode))return status('4桁の部屋番号を入力してください');peer=new Peer();peer.on('error',e=>status('接続エラー：'+e.type));peer.on('open',()=>{connection=peer.connect('inou-daifugo-'+roomCode,{reliable:true});connection.on('open',()=>connection.send({t:'join',name:($('nick').value.trim()||'参加者').slice(0,12)}));connection.on('data',d=>{if(d.t=='chat'){receiveChat(d.msg)}else if(d.t=='chatHistory'){for(const m of d.messages||[])receiveChat(m)}else if(d.t=='lobby'){$('lobby').innerHTML=`<h1>部屋 ${safe(d.code)}</h1><p>${d.names.map(safe).join(' / ')}</p><p>開始を待っています</p>`}else if(d.t=='state'){started=true;$('lobby').style.display='none';$('gamearea').style.display='block';if(d.prompt?.serial!==lastGuestPromptSerial){guestSelection.clear();lastGuestPromptSerial=d.prompt?.serial??null}if(guestView?.result&&!d.result&&d.round===guestView.result.round){d.result=guestView.result}guestView=d;drawGuest();receiveVisuals(d.visuals)}else if(d.t=='roundResult'){if(guestView){guestView={...guestView,result:d.result,prompt:null};drawGuest()}}else if(d.t=='finished'){if(d.result){guestView={...guestView,result:d.result,prompt:null};drawGuest()}else if(!guestView?.result)$('act').innerHTML='<section class="resultPanel">対戦終了。ホストの次の開始を待っています。</section>'}else if(d.t=='cancelled'){guestView=null;$('hand').innerHTML='';$('act').innerHTML='<section class="resultPanel"><h2>対戦が中止されました</h2><p>ホストが対戦を中止しました。新しい部屋に参加してください。</p></section>'}else if(d.t=='full')status('満員または開始済みです')});connection.on('close',()=>status('ホストとの接続が切れました'))})}
   function guestSend(choice,indices=[],extra={}){if(connection?.open&&guestView?.prompt)connection.send({t:'action',serial:guestView.prompt.serial,choice,indices,...extra});guestSelection.clear()}
   function guestCanPlay(v,selected){
     if(!v?.prompt||v.prompt.kind!=='hand'||v.prompt.label!=='play'||!selected.length)return false;
@@ -208,7 +257,7 @@ let ROUNDS=5,PICKS=1;
   }
   function remoteAsk(i,label,need=1){return new Promise(resolve=>{const serial=++promptSerial;prompt={kind:'hand',player:i,serial,label,need,optional:label.includes('任意'),stash:P[i].stash?.length||0};pending={player:i,serial,resolve};if(label=='play'){prompt.deadline=Date.now()+TURN_LIMIT_MS;clearTimeout(remoteTurnTimer);remoteTurnTimer=setTimeout(()=>{if(pending?.serial==serial){say(`${P[i].n}は時間切れで自動パス`);finishRemotePrompt(null)}},TURN_LIMIT_MS)}sync()})}
   function remoteModal(i,html){return new Promise(resolve=>{const serial=++promptSerial;prompt={kind:'modal',player:i,serial,html,deadline:abilityDeadline||undefined};pending={player:i,serial,resolve:d=>resolve(d.key)};sync()})}
-  $('lobby').innerHTML='<h1>異能大富豪 通信対戦 <small class="version">v0.9.11 β</small></h1><p><label>名前 <input id="nick" maxlength="12"></label></p><button class="b" id="create">部屋を作る</button><p><label>部屋番号 <input id="code" maxlength="4" inputmode="numeric"></label> <button class="b" id="join">参加</button></p>';
+  $('lobby').innerHTML='<h1>異能大富豪 通信対戦 <small class="version">v0.9.12 β</small></h1><p><label>名前 <input id="nick" maxlength="12"></label></p><button class="b" id="create">部屋を作る</button><p><label>部屋番号 <input id="code" maxlength="4" inputmode="numeric"></label> <button class="b" id="join">参加</button></p>';
   $('create').onclick=hostCreate;$('join').onclick=joinRoom;
 
 const opts=(a,v)=>a.map(n=>`<option ${n==v?"selected":""}>${n}</option>`).join("");
