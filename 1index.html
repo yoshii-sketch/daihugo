@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<title>異能大富豪</title>
+<meta name="claude:search" content="3人のCPUと遊ぶ大富豪ゲーム。ラウンドごとにローグライクのように特殊能力を獲得し、順位ポイントの合計で勝者を決める。緑の卓のカードゲーム。">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{--bg:#1d5b4a;--panel:#164739;--ink:#f6f1df;--gold:#f2c14e;--card:#fffdf6;--black:#1c2430;--red:#c0362c;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#10352b;--panel:#0b2a22;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#10352b;--panel:#0b2a22}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 system-ui,"Hiragino Sans",sans-serif}
+main{max-width:720px;margin:auto;padding:12px}
+h1{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-size:1.5rem;margin:0;color:var(--gold)}
+.p,.log,.ab{background:var(--panel);border-radius:8px;padding:8px}
+#cpus{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}
+.p{font-size:12px;border:2px solid transparent}.turn{border-color:var(--gold)}
+#field{min-height:130px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.row{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;margin:8px 0}
+.c{width:42px;height:62px;border-radius:6px;background:var(--card);color:var(--black);border:0;font:700 17px Georgia,serif;display:flex;align-items:center;justify-content:center;flex-direction:column;line-height:1.1;padding:0}
+.c.r{color:var(--red)}.c.dim{filter:brightness(.45) saturate(.4)}body.rev{--bg:#4c1730;--panel:#361022}body.rev #info{font-size:18px;font-weight:700;color:var(--gold)}.c.rich{box-shadow:0 0 9px 4px #ff80ab}.c.sel{transform:translateY(-8px);outline:3px solid var(--gold)}
+button{cursor:pointer;font-family:inherit}
+.b{background:var(--gold);color:var(--black);border:0;border-radius:6px;padding:8px 18px;font-weight:700}
+.b:disabled{opacity:.35;cursor:default}.on{outline:3px solid var(--card)}
+.log{font-size:12px;height:120px;overflow:auto}
+#ov{position:fixed;inset:0;background:#000b;display:none;overflow:auto;padding:40px 12px}
+.box{max-width:460px;margin:auto;background:var(--panel);border-radius:12px;padding:16px}
+.ab{display:block;width:100%;text-align:left;color:var(--ink);border:2px solid var(--gold);margin-top:10px;font-size:14px}
+</style></head><body><main>
+<h1>異能大富豪</h1>
+<div id="info"></div><div id="cpus"></div>
+<div id="field"></div>
+<div id="me" class="p"></div>
+<div class="row" id="hand"></div>
+<div class="row" id="act"></div>
+<div class="log" id="log" aria-live="polite"></div>
+</main><div id="ov"><div class="box" id="box"></div></div>
+<script>
+const $=i=>document.getElementById(i),PT=[5,3,1,0];
+let ROUNDS=5,PICKS=1;
+const opts=(a,v)=>a.map(n=>`<option ${n==v?"selected":""}>${n}</option>`).join("");
+// モードはここに追加する
+const MODES={standard:{name:"ラウンド戦",desc:"能力を集めて合計ポイントを競う。"}};
+const AB={
+seven:["スロットセブン","7を同時に出すと手札を捨てる（2枚で1枚、3枚で2枚、4枚以上で4枚）。"],
+g7a:["7の引力","手番開始時、20%で手札のランダムな1枚が7に変わる。"],
+g7b:["ラッキーセブン","ラウンドに1回、手札の6か8を1枚7にできる。"],
+ult:["極限ファイナル革命","大貧民のラウンドで革命を起こすと、他の全員に2を1枚与える。"],
+fuse:["合体","ラウンドに1回、同じ数字2枚を合成して1つ上の数字1枚にする。"],
+c1:["1の声援","最後にA(1)を出して上がると+2点。"],
+c2:["2の声援","最後に2を出して上がると+3点。"],
+tr:["革命家の兆候","自分は3枚出しで革命を起こせる。"],
+br:["ルールブレイカー","ゲーム中2回まで、革命を無視してカードを出せる。"],
+w4:["4の警告","4を捨てると、ランダムな相手にランダムなカードを1枚追加する。"],
+fk:["フェイカー","ラウンドに1回、パスしたとき手札1枚を複製する。"],
+ich:["一撃必殺","5枚以上を同時に出すと、手札から1枚捨ててもよい。"],
+hero:["革命の英雄","革命を起こしたラウンドで1位になると+3点。"],
+star:["話題の革命家","1ラウンドに2回革命すると+2点。"],
+lucky:["おっとラッキー！","自分の手番に5%で発動。場のカードを3段階弱くする。"],
+hid:["正直者（ウソ）","ラウンドに1回、手札1枚を袖に隠して次のラウンドへ持ち越す（最終ラウンド以外）。"],
+eye:["探偵の心眼","他人の能力が発動したとき、その能力と効果が分かる。"],
+g2r:["2の帰還","出した2が、それぞれ25%で手札に戻る。"],
+gj:["Jの道連れ","Jを出すと、相手全員がランダムな手札1枚を隣の相手に回す。"],
+g10:["10のへそくり","10を出すと、へそくりに魔法のカードを得る。数字は自分の手番のたびに変わり、好きなときに手札に入れられる。"],
+g10_ax:["10の節約術","【強化】使わなかったへそくりを次のラウンドに持ち越せる。"],
+g10_bx:["10の豪遊","【強化】へそくりから得たカードが豪遊状態になる。豪遊カードを出すと、手札を1枚捨て、へそくりを1枚得る。"],
+gj_ax:["Jの大行進","【強化】Jの道連れの輪に自分も加わり、自分は回すカードを選べる。"],
+gj_bx:["Jの帰り道","【強化】Jの道連れが発動すると、手札を1枚捨てられる。"],
+gj2:["Jの跳躍","Jを出すと、枚数と同じ人数のターンを飛ばす。"],
+tr_ax:["革命の分身","【強化】革命を起こすと、手札の好きなカード1枚を複製する。"],
+tr_bx:["狂気の革命家","【強化】革命を起こすと場を流す。"],
+born:["切札の産声","ラウンドに1回、手札の最も強いカードをもう1枚得る。"],
+kago:["八の加護","ラウンド開始時、8を1枚獲得する。"],
+chain:["八の連鎖","8切りの後、次に出すのがペアなら、追加で1枚捨てられる。"],
+eight:["見えざる八","ラウンドに1回、7か9（同じ数字なら複数枚可）を8にできる。"],
+regen:["八の再生","出した8が、それぞれ25%で手札に戻る。"],
+bless:["革命の恩恵","革命を起こすと、手札1枚を好きなカードに変える。"],
+jest:["反逆の道化","手番開始時、20%でジョーカーを1枚得る。ただし手札のジョーカーが3枚以下なら、ジョーカーを場に出せない（手札がジョーカーのみなら出せる）。"],
+prank:["道化の悪戯","手番開始時、手札のジョーカー1枚につき8%の確率で、ジョーカー以外の手札1枚を捨てる。"],
+trick:["道化のトリック","カードを出したとき、手札のジョーカー1枚につき6%の確率でジョーカーを1枚得る。"],
+inv:["道化の侵略","ジョーカーを同時に5枚以上出すと、手札を4枚捨てる。"],
+pose:["道化の雄姿","手番開始時、手札のジョーカー1枚につき8%の確率で、手札が最も少ない相手にランダムなカードを1枚追加する。"],
+neo:["新・♠3返し","ジョーカーが2枚以上でも、♠3を1枚出して返せる。"],
+sup:["3の補充","ラウンド開始時に♠3を得る。"],
+spade:["♠こそが嗜好なりや","ラウンド中3回まで、手札の好きなカードを♠にできる。"],
+combo:["連撃の♠3","♠3返しをしたとき、50%で♠3を得る。"],
+fin:["Final♠3返し","場の2（1枚）にも♠3返しができる。"],
+g5:["5の逆襲","5を出すと、場が流れるまで強さが逆になる。"],
+g9:["9の錬金","9を出した後、手札1枚の数字を1つ上か下げられる。"],
+gq:["Qの勅命","Qを出すと、相手1人に手札1枚を渡せる。"],
+g5x:["5の大逆襲","【強化】5の逆襲が発動したとき、手札を1枚捨てられる。"],
+g9x:["9の大錬金","【強化】9の錬金の回数が2倍になる。"],
+gqx:["Qの絶対王命","【強化】Qの勅命で渡せる枚数が2倍になる。"],
+g4:["4の呪縛","4を2枚以上出すと、次の人は強制パス。"],
+g4x:["4の大呪縛","【強化】4の呪縛の強制パスが、自分以外の次の2人までになる。"],
+g4p:["4の毒","4を出すと、手札が最も少ない相手に3を1枚追加する。"],
+g4w:["4の衰弱","4を出すと、ランダムな相手の最も強いカード（ジョーカー以外）を1段階下げる。"],
+g6:["6の千里眼","6を出すと、相手1人の手札を見られる。"],
+g6x:["6の天眼","【強化】手札を見た相手と、1枚交換できる。"],
+g6s:["6の兆候","相手の手札を見たとき、その相手のカード1枚を6にしてもよい。"],
+g6r:["6の補充","ラウンド開始時に6を1枚得る。"],
+g1a:["一発逆転","大貧民のラウンドは、開始時に1を2枚得る。"],
+g1b:["一番星","1位で上がると、そのラウンドで出した1の枚数×2点を得る。"],
+g1c:["一番槍","ラウンドで自分が最初に出すのが1なら、場が流れてもう一度自分の番になる。"],
+g1d:["一位の背中","1を出すと、次の相手は出せるカードがあればパスできない。"]};
+const PZ=["大富豪：能力の候補が+1","富豪：1回だけ手札1枚を複製できる","貧民：1回だけ手札1枚を交換できる","大貧民：能力の候補を1回引き直せる"];
+const USE={
+lucky7(p,c){p.hand.splice(p.hand.indexOf(c),1,{r:7,s:c.s});p.l7=true;sort(p.hand);fired(p,"ラッキーセブン")},
+spade(p,c){c.s="♠";p.sp--;fired(p,"♠こそが嗜好なりや")},
+dup(p,c){p.hand.push({...c});p.dup=false;sort(p.hand);say(`${p.n}が富豪の特典で1枚複製した`)},
+swap(p,c){p.hand.splice(p.hand.indexOf(c),1,mk(3+rnd(14)));p.swap=false;sort(p.hand);say(`${p.n}が貧民の特典で1枚交換した`)},
+hide(p,c){p.hand.splice(p.hand.indexOf(c),1);p.sleeve=c;p.hidden=true;fired(p,"正直者（ウソ）")},
+born(p){p.hand.push({...((!rev||p.hand.at(-1).r==16)?p.hand.at(-1):p.hand[0])});p.born=true;sort(p.hand);fired(p,"切札の産声")},
+eight(p,c,cs=[c]){cs.forEach(x=>p.hand.splice(p.hand.indexOf(x),1,{r:8,s:x.s}));p.eight=true;sort(p.hand);fired(p,"見えざる八")}};
+let P=["あなた","CPUアオ","CPUベニ","CPUキン"].map((n,i)=>({i,n,hand:[],ab:new Set,pts:0,br:2}));
+let skips=0,field=null,flip=false,rev=false,turn=0,round=0,ranks=[],logs=[],sel=new Set,mode=null,done=null,need=1,useBr=false,last=null;
+const rnd=n=>Math.random()*n|0,sleep=t=>new Promise(r=>setTimeout(r,t));
+const nm=r=>r==16?"JK":({11:"J",12:"Q",13:"K",14:"A",15:"2"}[r]||r);
+const mk=r=>({r,s:r==16?"★":"♠♥♦♣"[rnd(4)]});
+const sort=h=>h.sort((a,b)=>a.r-b.r);
+const say=t=>{logs.unshift(t);render()};
+const alive=p=>!ranks.includes(p.i);
+const setRank=cs=>{const x=cs.filter(c=>c.r<16);if(!x.length)return 16;return x.every(c=>c.r==x[0].r)?x[0].r:0};
+const str=r=>rev&&r<16?18-r:r;
+function legal(cs,normal,p=P[0]){const r=setRank(cs);if(!cs.length||!r)return false;if(!field)return true;
+ if(s3(cs,p))return true;
+ if(cs.length!=field.n||field.r==16)return false;if(r==16)return true;return rev&&!normal?r<field.r:r>field.r}
+const banned=(p,cs)=>p.ab.has("jest")&&cs.some(c=>c.r==16)&&p.hand.filter(c=>c.r==16).length<=3&&p.hand.some(c=>c.r<16);
+const s3=(cs,p=P[0])=>field&&cs.length==1&&cs[0].r==3&&cs[0].s=="♠"&&(field.r==16&&(field.n==1||p.ab.has("neo"))||field.r==15&&field.n==1&&p.ab.has("fin"));
+const unflip=()=>{if(flip){rev=!rev;flip=false}};
+const hurt=(q,t)=>{if(q.i)return;say(t);let box=$("fx");if(!box){box=document.createElement("div");box.id="fx";box.style.cssText="position:fixed;top:30%;left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;z-index:9";document.body.append(box)}
+ const e=document.createElement("div");e.textContent=t;e.style.cssText="background:#3b0d18;color:#fff;border:2px solid #ff6b6b;border-radius:10px;padding:14px 24px;font-weight:700;font-size:18px;box-shadow:0 0 30px #ff3b3b99";box.append(e);setTimeout(()=>e.remove(),2600);
+ if(!matchMedia("(prefers-reduced-motion:reduce)").matches)for(const x of[$("hand"),e])x.animate([0,-10,10,-7,7,0].map(v=>({transform:`translateX(${v}px)`})),500)};
+// 自分の能力の演出：アイコン、色、動き
+const FX={"合体":"🧬 #4fd1c5 z","声援":"📣 #ffb347 d","4の警告":"⚠️ #ffd23f f","ルールブレイカー":"⛓️‍💥 #ff5252 f","革命家の兆候":"💣 #ff7043 z","極限ファイナル革命":"🌋 #ff1744 f","7'ス":"🎰 #ffd700 s","スロットセブン":"🎰 #ffd700 s","7の引力":"🧲 #ef5350 z","ラッキーセブン":"🎲 #66ffa6 d","フェイカー":"🎭 #b39ddb s","革命の英雄":"🏆 #ffca28 d","話題の革命家":"📰 #90caf9 s","狂気の革命家":"🔥 #ff3d00 f","一発逆転":"🚀 #ff6e40 d","一番星":"🌟 #ffe57f s","一番槍":"🔱 #ff5252 r","一位の背中":"🦸 #ffab40 z","2の帰還":"🪃 #4fc3f7 s","Jの道連れ":"🌀 #9575cd r","10のへそくり":"🐷 #ff8a80 d","10の節約術":"💰 #ffd54f z","10の豪遊":"🥂 #ff80ab f","Jの大行進":"🥁 #b388ff r","Jの帰り道":"🏠 #ffcc80 z","Jの跳躍":"🦘 #69f0ae d","革命の分身":"👥 #ff8a80 z","革命の恩恵":"🎁 #f48fb1 d","正直者（ウソ）":"🤫 #9e9e9e r","切札の産声":"🐣 #fff176 z","見えざる八":"👻 #b2ebf2 r","八の加護":"🛡️ #81c784 z","八の連鎖":"🔗 #66bb6a r","八の再生":"♻️ #a5d6a7 s","一撃必殺":"⚔️ #e53935 r","反逆の道化":"🃏 #ab47bc s","道化の悪戯":"😈 #ce93d8 r","道化のトリック":"🎩 #7e57c2 z","道化の侵略":"🎪 #d500f9 f","道化の雄姿":"🤹 #ea80fc d","新・♠3返し":"🌀 #64b5f6 s","Final♠3返し":"🌌 #536dfe f","3の補充":"📦 #90a4ae d","♠こそが嗜好なりや":"🍷 #9fa8da z","連撃の♠3":"⚡ #ffee58 r","5の逆襲":"🔄 #26c6da s","5の大逆襲":"🌪️ #00e5ff s","9の錬金":"⚗️ #ffd54f z","9の大錬金":"💎 #ffe082 z","Qの勅命":"👑 #f06292 d","Qの絶対王命":"👸 #ff4081 d","4の呪縛":"🕸️ #8d6e63 z","4の大呪縛":"⛓️ #a1887f f","4の毒":"☠️ #76ff03 r","4の衰弱":"🥀 #bcaaa4 d","6の千里眼":"👁️ #40c4ff z","6の天眼":"🔮 #7c4dff s","6の兆候":"🌠 #82b1ff r","6の補充":"🧺 #80deea d","おっとラッキー！":"🍀 #00e676 s","探偵の心眼":"🔍 #ffcc80 z"};
+const MOVE={z:[{transform:"scale(.2)",opacity:0},{transform:"scale(1.15)",opacity:1},{transform:"scale(1)"}],s:[{transform:"rotate(-360deg) scale(.2)"},{transform:"none"}],d:[{transform:"translateY(-60vh)"},{transform:"translateY(20px)"},{transform:"none"}],r:[{transform:"translateX(120%) skewX(-25deg)"},{transform:"none"}],f:[{transform:"scale(1.5)",opacity:0},{transform:"scale(1)",opacity:1}]};
+let chain=Promise.resolve();
+const fx=k=>{chain=chain.then(()=>new Promise(done=>{const [icon,col,m]=(FX[k.startsWith("声援")?"声援":k]||"✨ #f2c14e z").split(" "),e=document.createElement("div");
+ e.style.cssText=`position:fixed;top:calc(env(safe-area-inset-top,0px) + 6px);right:6px;max-width:45vw;pointer-events:none;z-index:8`;
+ e.innerHTML=`<div style="text-align:center;background:#10151ded;color:#fff;border:3px solid ${col};border-radius:12px;padding:6px 12px;box-shadow:0 0 18px ${col}"><div style="font-size:28px">${icon}</div><b style="font-size:13px;color:${col}">${k}</b></div>`;
+ document.body.append(e);if(!matchMedia("(prefers-reduced-motion:reduce)").matches)e.firstChild.animate(MOVE[m],{duration:450,easing:"ease-out"});setTimeout(()=>{e.remove();done()},1100)}))};
+const can=p=>{const x=p.hand.find(c=>s3([c],p));if(x)return[x];const jk=p.hand.filter(c=>c.r==16);
+ for(const c of p.hand){const s=p.hand.filter(d=>d.r==c.r).concat(c.r<16?jk:[]).slice(0,field.n);if(s.length==field.n&&legal(s,false,p)&&!banned(p,s))return s}};
+// 数字ごとの補充（3・6・8は既存）
+const SUP=[14,15,4,5,7,9,10,11,12,13],supName=r=>(r==14?"1":nm(r))+"の補充";
+SUP.forEach((r,i)=>{AB["s"+r]=[supName(r),`ラウンド開始時に${r==14?"1":nm(r)}を1枚得る。`];
+ FX[supName(r)]="📦 "+["#ff8a65","#ba68c8","#a1887f","#4dd0e1","#ffd54f","#ffb74d","#aed581","#7986cb","#f06292","#e57373"][i]+" d"});
+const take=(p,i)=>{const [c]=p.stash.splice(i,1);if(p.ab.has("g10_bx"))c.rich=true;p.hand.push(c);sort(p.hand)};
+const usable=c=>{const me=P[0];if(!field)return !banned(me,[c]);if(s3([c]))return true;const jk=me.hand.filter(d=>d.r==16&&d!=c);
+ return (c.r<16?[c.r]:[16,...me.hand.map(d=>d.r).filter(r=>r<16)]).some(r=>{const s=[c,...me.hand.filter(d=>d!=c&&d.r==r&&r<16),...jk].slice(0,field.n);return s.length==field.n&&legal(s,useBr)&&!banned(me,s)})};
+const revFx=t=>{chain=chain.then(()=>new Promise(done=>{const e=document.createElement("div"),still=matchMedia("(prefers-reduced-motion:reduce)").matches;
+ e.style.cssText="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:10;background:#8b0020cc";
+ e.innerHTML=`<div style="text-align:center;color:#ffe27a;font:900 min(22vw,130px)/1.1 'Hiragino Mincho ProN','Yu Mincho',serif;text-shadow:0 0 30px #ff2a2a,4px 4px 0 #000">${t}<div style="font-size:20px;color:#fff">強さが逆転！</div></div>`;
+ document.body.append(e);if(!still){e.animate([{opacity:0},{opacity:1},{opacity:.6},{opacity:1}],400);e.firstChild.animate([{transform:"scale(3) rotate(-20deg)"},{transform:"scale(1) rotate(0)"}],{duration:450,easing:"ease-in"});document.querySelector("main").animate([0,-14,14,-10,10,0].map(x=>({transform:`translateX(${x}px)`})),{duration:500,delay:400})}
+ setTimeout(()=>{e.remove();done()},1500)}))};
+const face=(c,extra="",at="")=>`<button class="c ${"♥♦".includes(c.s)?"r":""} ${c.rich?"rich":""} ${extra}" ${at}><span>${c.s}</span><span>${nm(c.r)}</span></button>`;
+const fired=(p,k)=>{const eye=p.i&&P[0].ab.has("eye"),a=Object.values(AB).find(v=>v[0]==k);
+ if(!p.i){const u={"9の錬金":"g9x","4の呪縛":"g4x","Qの勅命":"gqx"}[k];fx(u&&p.ab.has(u)?AB[u][0]:k)}else if(eye)fx("探偵の心眼");
+ say(`${p.n}の能力が発動したようだ…`+(!p.i?`（${k}）`:eye?`（心眼：${k.startsWith("声援")?k:k+"／"+a[1]}）`:""))};
+function render(){
+ document.body.classList.toggle("rev",rev);
+ $("info").textContent=`ラウンド ${round}/${ROUNDS}　${rev?"革命中（弱い数字が勝つ）":"通常"}`;
+ const st=p=>ranks.includes(p.i)?`${ranks.indexOf(p.i)+1}位で上がり`:`残り${p.hand.length}枚`;
+ $("cpus").innerHTML=P.slice(1).map(p=>`<div class="p ${turn==p.i?"turn":""}"><b>${p.n}</b> ${p.pts}点<br>${st(p)}</div>`).join("");
+ const me=P[0];$("me").className="p"+(turn==0?" turn":"");
+ $("me").innerHTML=`<b>あなた</b> ${me.pts}点・${st(me)}<br>`+[...me.ab].map(k=>`<b>${AB[k][0]}</b>${k=="br"?`(残${me.br})`:""}：${AB[k][1]}`).join("<br>");
+ $("field").innerHTML=field?`<div>${P[field.by].n}の場</div><div class="row">${field.cards.map(c=>face(c)).join("")}</div>`:"場は空です";
+ $("field").innerHTML+=logs.slice(0,3).filter(t=>t.includes("能力が発動")).map(t=>`<b style="color:var(--gold)">${t}</b>`).join("");
+ $("hand").innerHTML=me.hand.map((c,i)=>face(c,(sel.has(c)?"sel":"")+(mode=="play"&&!usable(c)?" dim":""),`data-i="${i}"`)).join("");
+ let a="";const cs=[...sel];
+ if(mode=="play"){const ok=legal(cs,useBr)&&!banned(me,cs);
+  a=`<button class="b" data-a="play" ${ok?"":"disabled"}>出す</button><button class="b" data-a="pass" ${me.forced&&field&&can(me)?"disabled":""}>パス</button>`;
+  if(me.ab.has("fuse")&&!me.fused)a+=`<button class="b" data-a="fuse" ${cs.length==2&&cs[0].r==cs[1].r&&cs[0].r<15?"":"disabled"}>合体</button>`;
+  if(me.ab.has("br")&&me.br&&rev)a+=`<button class="b ${useBr?"on":""}" data-a="br">ルールブレイカー${useBr?"使用中":""}</button>`;
+  const btn=(k,t,off)=>`<button class="b" data-a="${k}" ${off?"disabled":""}>${t}</button>`,one=cs.length!=1;
+  if(me.dup)a+=btn("dup","複製（特典）",one);
+  if(me.swap)a+=btn("swap","交換（特典）",one);
+  if(me.ab.has("hid")&&!me.hidden&&round<ROUNDS)a+=btn("hide","袖に隠す",one||me.hand.length<2);
+  if(me.ab.has("spade")&&me.sp)a+=btn("spade",`♠にする（残${me.sp}）`,one||cs[0].r==16||cs[0].s=="♠");
+  if(me.ab.has("g7b")&&!me.l7)a+=btn("lucky7","7にする",one||(cs[0].r!=6&&cs[0].r!=8));
+  (me.stash||[]).forEach((c,i)=>a+=btn("$"+i,`へそくりの${nm(c.r)}を手札へ`));
+  if(me.ab.has("born")&&!me.born)a+=btn("born","切札の産声");
+  if(me.ab.has("eight")&&!me.eight)a+=btn("eight","8にする",!(cs.length&&cs.every(c=>c.r==cs[0].r&&(c.r==7||c.r==9))));
+ }else if(mode)a=`<div>${mode}</div><button class="b" data-a="ok" ${cs.length==need?"":"disabled"}>この${need}枚に決定</button>`+(mode.includes("任意")?`<button class="b" data-a="pass">捨てない</button>`:"");
+ $("act").innerHTML=a;$("log").innerHTML=logs.join("<br>");
+}
+$("hand").onclick=e=>{const b=e.target.closest("[data-i]");if(!b||!mode)return;const c=P[0].hand[b.dataset.i];
+ if(sel.has(c))sel.delete(c);else{if(mode!="play"){if(need==1)sel.clear();else if(sel.size>=need)return}sel.add(c)}render()};
+$("act").onclick=e=>{const a=e.target.dataset.a;if(!a)return;
+ if(a=="br"){useBr=!useBr;return render()}
+ if(a[0]=="$"){take(P[0],+a.slice(1));sel.clear();return render()}
+ if(USE[a]){USE[a](P[0],[...sel][0],[...sel]);sel.clear();return render()}
+ if(a=="fuse"){fuse(P[0],[...sel]);sel.clear();return render()}
+ const cs=[...sel],f=done;mode=done=null;sel.clear();f(a=="pass"?null:cs)};
+const ask=(m,n=1)=>new Promise(r=>{need=n;mode=m;done=r;sel.clear();render()});
+function fuse(p,[a,b]){p.hand=p.hand.filter(c=>c!=a&&c!=b);p.hand.push(mk(a.r+1));sort(p.hand);p.fused=true;fired(p,"合体")}
+function finish(p,r){if(p.hand.length||!alive(p))return;ranks.push(p.i);say(`${p.n}が${ranks.length}位で上がり`);
+ if(ranks.length==1&&p.ab.has("g1b")&&p.ones){p.pts+=p.ones*2;fired(p,"一番星");if(!p.i)say(`一番星で+${p.ones*2}点`)}
+ if(ranks.length==1&&p.revs&&p.ab.has("hero")){p.pts+=3;fired(p,"革命の英雄")}
+ const b=(p.ab.has("c1")&&r==14?2:0)+(p.ab.has("c2")&&r==15?3:0);if(b){p.pts+=b;fired(p,`声援で+${b}点`)}}
+function warn(p,cs){cs.filter(c=>c.r==4).forEach(()=>warn1(p))}
+function warn1(p){if(!p.ab.has("w4"))return;const o=P.filter(q=>q!=p&&alive(q));if(!o.length)return;
+ const q=o[rnd(o.length)];q.hand.push(mk(3+rnd(14)));sort(q.hand);fired(p,"4の警告");hurt(q,"手札が1枚増えたようだ。")}
+function ai(p){
+ if(p.ab.has("g7b")&&!p.l7&&p.hand.some(c=>c.r==7)){const c=p.hand.find(c=>c.r==6||c.r==8);if(c)USE.lucky7(p,c)}
+ if(p.dup)USE.dup(p,p.hand.at(-1));
+ if(p.swap)USE.swap(p,p.hand[0]);
+ if(p.ab.has("born")&&!p.born)USE.born(p);
+ if(p.ab.has("hid")&&!p.hidden&&round<ROUNDS&&p.hand.length>3&&p.hand.at(-1).r>=15)USE.hide(p,p.hand.at(-1));
+ if(p.ab.has("fuse")&&!p.fused&&!rev){const i=p.hand.findIndex((c,i)=>c.r<9&&p.hand[i+1]?.r==c.r);if(i>=0)fuse(p,p.hand.slice(i,i+2))}
+ const find=normal=>{const g={};p.hand.forEach(c=>(g[c.r]=g[c.r]||[]).push(c));const jk=g[16]||[];
+  let o=[];for(const k in g){let s=g[k];if(field){if(s.length<field.n&&k<16)s=s.concat(jk);s=s.slice(0,field.n)}if(legal(s,normal,p)&&!banned(p,s))o.push(s)}
+  const v=s=>{const r=setRank(s);return (r==16?20:normal?r:str(r))+(field&&g[s[0].r].length>field.n?4:0)+s.filter(c=>c.r==16&&r<16).length*8};
+  return o.sort((a,b)=>v(a)-v(b))[0]};
+ let m=find(false);
+ if(!m){const c=p.hand.find(c=>s3([c],p));if(c)m=[c]}
+ if(m&&field&&p.hand.length>6&&str(setRank(m))>=15&&Math.random()<.6)m=null;
+ if(!m&&rev&&p.ab.has("br")&&p.br){m=find(true);if(m)m.normal=true}
+ return m||null}
+async function play(p,cs,normal){
+ if(normal&&!legal(cs,false,p)){p.br--;fired(p,"ルールブレイカー")}
+ p.hand=p.hand.filter(c=>!cs.includes(c));const r=setRank(cs),back=s3(cs,p);
+ if(back){if(field.r==15)fired(p,"Final♠3返し");else if(field.n>1)fired(p,"新・♠3返し")}
+ field={cards:cs,n:cs.length,r,by:p.i,cut:back};if(back)say("スペード3返し！");say(`${p.n}：${cs.map(c=>nm(c.r)).join(" ")}`);
+ if(cs.length>=(p.ab.has("tr")?3:4)){rev=!rev;say(rev?"革命！":"革命返し！");revFx(rev!=flip?"革命":"革命返し");
+  if(++p.revs==2&&p.ab.has("star")){p.pts+=2;fired(p,"話題の革命家")}
+  if(p.ab.has("tr_bx")){field.cut=true;fired(p,"狂気の革命家")}
+  if(p.ab.has("bless")&&p.hand.length){let c=p.hand[rev?p.hand.length-1:0],r=16;
+   if(!p.i){c=(await ask("革命の恩恵：変化させるカードを選んでください"))[0];r=+await modal(`<b>何に変えますか？</b><div class="row">${[3,4,5,6,7,8,9,10,11,12,13,14,15,16].map(n=>`<button class="b" data-k="${n}">${nm(n)}</button>`).join("")}</div>`)}
+   p.hand.splice(p.hand.indexOf(c),1,mk(r));sort(p.hand);fired(p,"革命の恩恵")}
+  if(p.ab.has("tr_ax")&&p.hand.length){const c=p.i?p.hand[rev?0:p.hand.length-1]:(await ask("革命の分身：複製するカードを選んでください"))[0];p.hand.push({...c});sort(p.hand);fired(p,"革命の分身")}
+  if(cs.length==3)fired(p,"革命家の兆候");
+  if(p.ab.has("ult")&&last==p.i){P.filter(q=>q!=p&&alive(q)).forEach(q=>{q.hand.push(mk(15));sort(q.hand);hurt(q,"手札が1枚増えたようだ。")});fired(p,"極限ファイナル革命")}}
+ warn(p,cs);let end=r;
+ if(p.ab.has("seven")&&r==7&&cs.filter(c=>c.r==7).length>=2&&p.hand.length){
+  const n=Math.min([0,0,1,2][cs.filter(c=>c.r==7).length]??4,p.hand.length),ds=p.i?(rev?p.hand.slice(-n):p.hand.slice(0,n)):await ask(`スロットセブン：捨てる${n}枚を選んでください`,n);
+  p.hand=p.hand.filter(c=>!ds.includes(c));fired(p,"スロットセブン");ds.forEach(d=>warn(p,[d]));end=ds.at(-1).r}
+ if(p.ab.has("ich")&&cs.length>=5&&p.hand.length){
+  const d=p.i?p.hand[rev?p.hand.length-1:0]:(await ask("一撃必殺：1枚捨てられます（任意）"))?.[0];
+  if(d){p.hand.splice(p.hand.indexOf(d),1);fired(p,"一撃必殺");warn(p,[d]);end=d.r}}
+ if(back&&p.ab.has("combo")&&Math.random()<.5){p.hand.push({r:3,s:"♠"});sort(p.hand);fired(p,"連撃の♠3")}
+ if(p.ab.has("g5")&&r==5){rev=!rev;flip=!flip;fired(p,"5の逆襲");
+  if(p.ab.has("g5x"))for(let t=cs.filter(c=>c.r==5).length;t&&p.hand.length;t--){const d=p.i?p.hand[rev?p.hand.length-1:0]:(await ask("5の大逆襲：1枚捨てられます（任意）"))?.[0];
+   if(d){p.hand.splice(p.hand.indexOf(d),1);fired(p,"5の大逆襲");warn(p,[d]);end=d.r}}}
+ if(p.ab.has("g9")&&r==9)for(let n=(p.ab.has("g9x")?2:1)*cs.filter(c=>c.r==9).length;n&&p.hand.length;n--){let c=p.hand[rev?p.hand.length-1:0],v=rev?-1:1;
+  if(!p.i){c=(await ask("9の錬金：数字を変えるカードを選べます（任意）"))?.[0];
+   if(c&&c.r<16)v=+await modal(`<b>${nm(c.r)}をどうしますか？</b><div class="row">${[-1,1].filter(d=>c.r+d>=3&&c.r+d<=15).map(d=>`<button class="b" data-k="${d}">${nm(c.r+d)}にする</button>`).join("")}</div>`)}
+  if(c&&c.r<16&&c.r+v>=3&&c.r+v<=15){p.hand.splice(p.hand.indexOf(c),1,{r:c.r+v,s:c.s});sort(p.hand);fired(p,"9の錬金")}}
+ if(p.ab.has("gq")&&r==12)for(let n=(p.ab.has("gqx")?2:1)*cs.filter(c=>c.r==12).length;n&&p.hand.length;n--){const o=P.filter(q=>q!=p&&alive(q));
+  const c=p.i?p.hand[rev?p.hand.length-1:0]:(await ask("Qの勅命：渡すカードを選べます（任意）"))?.[0];
+  if(c&&o.length){const q=p.i?o[rnd(o.length)]:P[+await modal(`<b>誰に渡しますか？</b><div class="row">${o.map(q=>`<button class="b" data-k="${q.i}">${q.n}（${q.hand.length}枚）</button>`).join("")}</div>`)];
+   p.hand.splice(p.hand.indexOf(c),1);q.hand.push(c);sort(q.hand);fired(p,"Qの勅命");hurt(q,"手札が1枚増えたようだ。")}}
+ if(r==4){const o=P.filter(q=>q!=p&&alive(q));if(o.length){
+  if(p.ab.has("g4")&&cs.filter(c=>c.r==4).length>=2){[1,2,3].map(d=>P[(p.i+d)%4]).filter(alive).slice(0,p.ab.has("g4x")?2:1).forEach(q=>{q.bound=true;hurt(q,"体が動かない…！")});fired(p,"4の呪縛")}
+  if(p.ab.has("g4p"))for(let t=cs.filter(c=>c.r==4).length;t;t--){const q=[...o].sort((a,b)=>a.hand.length-b.hand.length)[0];q.hand.push(mk(3));sort(q.hand);fired(p,"4の毒");hurt(q,"手札が1枚増えたようだ。")}
+  if(p.ab.has("g4w"))for(let t=cs.filter(c=>c.r==4).length;t;t--){const q=o[rnd(o.length)],c=q.hand.filter(c=>c.r<16&&c.r>3).at(-1);if(c){q.hand.splice(q.hand.indexOf(c),1,{r:c.r-1,s:c.s});sort(q.hand);fired(p,"4の衰弱");hurt(q,"手札が変化したようだ。")}}}}
+ if(r==6)for(let t=cs.filter(c=>c.r==6).length;t;t--){p.seen=null;if(p.ab.has("g6")&&r==6&&p.hand.length){const o=P.filter(q=>q!=p&&alive(q));
+  if(o.length&&p.i){if(p.ab.has("g6x")){const q=o[rnd(o.length)],a=p.hand[0],b=q.hand.at(-1);p.hand.splice(0,1,b);q.hand.splice(q.hand.indexOf(b),1,a);sort(p.hand);sort(q.hand);fired(p,"6の天眼");hurt(q,"手札が変化したようだ。")}}
+  else if(o.length){const q=P[+await modal(`<b>誰の手札を見ますか？</b><div class="row">${o.map(q=>`<button class="b" data-k="${q.i}">${q.n}（${q.hand.length}枚）</button>`).join("")}</div>`)],x=p.ab.has("g6x");
+   const k=await modal(`<b>${q.n}の手札</b>${x?"<p>交換で貰うカードを押してください</p>":""}<div class="row">${q.hand.map((c,i)=>face(c,"",x?`data-k="${i}"`:"")).join("")}</div><button class="b" data-k="n">${x?"交換しない":"閉じる"}</button>`);
+   fired(p,"6の千里眼");p.seen=q;
+   if(x&&k!="n"){const b=q.hand[+k],a=(await ask(`6の天眼：${nm(b.r)}と交換するカードを選んでください（任意）`))?.[0];
+    if(a){p.hand.splice(p.hand.indexOf(a),1,b);q.hand.splice(q.hand.indexOf(b),1,a);sort(p.hand);sort(q.hand);fired(p,"6の天眼")}}}}
+ if(p.ab.has("g6s")&&p.ab.has("g6")&&r==6&&p.hand.length&&P.some(q=>q!=p&&alive(q))){
+  const q=p.seen||P.filter(q=>q!=p&&alive(q))[0];let c=q.hand.at(-1);
+  if(!p.i){const k=await modal(`<b>6の兆候：${q.n}のカード1枚を6にできます</b><div class="row">${q.hand.map((c,i)=>face(c,"",`data-k="${i}"`)).join("")}</div><button class="b" data-k="n">変えない</button>`);c=k=="n"?null:q.hand[+k]}
+  if(c){q.hand.splice(q.hand.indexOf(c),1,{r:6,s:c.s=="★"?"♠":c.s});sort(q.hand);fired(p,"6の兆候");hurt(q,"手札が変化したようだ。")}}}
+ if(p.ab.has("g1c")&&!p.played&&r==14){field.cut=true;fired(p,"一番槍")}
+ p.played=true;p.ones+=cs.filter(c=>c.r==14).length;
+ if(p.ab.has("g1d")&&r==14&&!field.cut){const qs=[1,2,3].map(d=>P[(p.i+d)%4]).filter(alive).slice(0,cs.filter(c=>c.r==14).length);if(qs.length){qs.forEach(q=>{q.forced=true;hurt(q,"逃げられない…！")});fired(p,"一位の背中")}}
+ if(p.ab.has("g2r"))cs.filter(c=>c.r==15).forEach(c=>{if(Math.random()<.25){p.hand.push({...c});sort(p.hand);fired(p,"2の帰還")}});
+ if(p.ab.has("g10")&&r==10){cs.filter(c=>c.r==10).forEach(()=>p.stash.push(mk(3+rnd(13))));fired(p,"10のへそくり")}
+ if(p.ab.has("gj")&&r==11)for(let t=cs.filter(c=>c.r==11).length;t;t--){const march=p.ab.has("gj_ax")&&p.hand.length,o=[...(march?[p]:[]),...[1,2,3].map(d=>P[(p.i+d)%4]).filter(q=>alive(q)&&q.hand.length)];
+  if(o.length<2)break;const give=[];
+  for(const q of o){let i=rnd(q.hand.length);if(q==p){const c=p.i?p.hand[rev?p.hand.length-1:0]:(await ask("Jの大行進：回すカードを選んでください"))[0];i=p.hand.indexOf(c)}give.push(q.hand.splice(i,1)[0])}
+  o.forEach((q,i)=>{const n=o[(i+1)%o.length];n.hand.push(give[i]);sort(n.hand);if(n!=p)hurt(n,"手札が変化したようだ。")});fired(p,"Jの道連れ");if(march)fired(p,"Jの大行進");
+  if(p.ab.has("gj_bx")&&p.hand.length){const d=p.i?p.hand[rev?p.hand.length-1:0]:(await ask("Jの帰り道：1枚捨てられます（任意）"))?.[0];
+   if(d){p.hand.splice(p.hand.indexOf(d),1);fired(p,"Jの帰り道");warn(p,[d]);end=d.r}}}
+ if(p.ab.has("gj2")&&r==11){skips=cs.filter(c=>c.r==11).length;fired(p,"Jの跳躍")}
+ if(p.ab.has("g10_bx"))for(const x of cs.filter(c=>c.rich)){x.rich=false;
+  if(p.hand.length){const d=p.i?p.hand[rev?p.hand.length-1:0]:(await ask("10の豪遊：捨てるカードを選んでください"))[0];p.hand.splice(p.hand.indexOf(d),1);warn(p,[d]);end=d.r}
+  p.stash.push(mk(3+rnd(13)));fired(p,"10の豪遊")}
+ if(p.ab.has("inv")&&cs.filter(c=>c.r==16).length>=5&&p.hand.length){fired(p,"道化の侵略");
+  const n=Math.min(4,p.hand.length),ds=p.i?(rev?p.hand.slice(-n):p.hand.slice(0,n)):await ask(`道化の侵略：捨てる${n}枚をまとめて選んでください`,n);
+  p.hand=p.hand.filter(c=>!ds.includes(c));ds.forEach(d=>warn(p,[d]));end=[15,14].find(v=>ds.some(d=>d.r==v))||ds.at(-1).r}
+ if(p.ab.has("trick")&&Math.random()<p.hand.filter(c=>c.r==16).length*.06){p.hand.push(mk(16));sort(p.hand);fired(p,"道化のトリック")}
+ if(p.ab.has("regen"))cs.filter(c=>c.r==8).forEach(c=>{if(Math.random()<.25){p.hand.push({...c});sort(p.hand);fired(p,"八の再生")}});
+ if(p.chain){p.chain=false;if(cs.length==2&&p.hand.length){
+  const d=p.i?p.hand[rev?p.hand.length-1:0]:(await ask("八の連鎖：1枚捨てられます（任意）"))?.[0];
+  if(d){p.hand.splice(p.hand.indexOf(d),1);fired(p,"八の連鎖");warn(p,[d]);end=d.r}}}
+ finish(p,end)}
+async function pass(p){say(`${p.n}：パス`);
+ if(p.ab.has("fk")&&!p.faked){let c;if(p.i==0)c=(await ask("フェイカー：複製するカードを選んでください"))[0];else c=p.hand[rev?0:p.hand.length-1];
+  p.faked=true;p.hand.push({...c});sort(p.hand);fired(p,"フェイカー")}}
+function modal(html){$("box").innerHTML=html;$("ov").style.display="block";return new Promise(res=>$("box").onclick=e=>{const b=e.target.closest("[data-k]");if(b){$("ov").style.display="none";res(b.dataset.k)}})}
+const GR=[["tr","ult","hero","star","tr_bx","bless","tr_ax"],["jest","prank","trick","inv","pose"],["neo","sup","spade","combo","fin"],["kago","chain","eight","regen"],["w4","g4","g4p","g4w"],["g6","g6s","g6r"],["g1a","g1b","g1c","g1d"]];
+for(const [r,b] of[[14,"g1a"],[4,"w4"]])GR.find(g=>g.includes(b)).push("s"+r);
+for(const [r,b] of[[5,"g5"],[7,"seven"],[9,"g9"],[12,"gq"]])GR.push([b,"s"+r]);
+GR.find(g=>g.includes("s7")).push("g7a","g7b");
+GR.push(["g2r","s15"],["g10","s10","g10_ax","g10_bx"],["gj","s11","gj_ax","gj_bx","gj2"]);
+// 補充は、その数字の能力を持っているときだけ3択に出す
+const NEED={s14:["c1","g1a","g1b","g1c","g1d"],s15:["c2","fin","g2r"],sup:["neo","spade","combo","fin"],s4:["w4","g4","g4p","g4w"],s5:["g5"],g6r:["g6","g6s"],s7:["seven","g7a","g7b"],s9:["g9"],s10:["g10"],s11:["gj","gj2"],s12:["gq"],s13:[]};
+const pool=p=>{const a=Object.keys(AB).filter(k=>!p.ab.has(k)&&(!k.endsWith("x")||p.ab.has(k.replace(/(_\w)?x$/,"")))&&(k!="g6s"||p.ab.has("g6"))&&(!NEED[k]||NEED[k].some(x=>p.ab.has(x)))).sort(()=>Math.random()-.5);
+ const i=a.findIndex(k=>k.endsWith("x")||GR.some(g=>g.includes(k)&&g.some(x=>p.ab.has(x))));if(i>0)a.unshift(a.splice(i,1)[0]);
+ for(const b of["jest","sup","kago","g6r","tr","g1a",...SUP.map(r=>"s"+r)]){const j=a.indexOf(b);if(j>=0&&GR.find(g=>g.includes(b)).some(x=>p.ab.has(x))&&Math.random()<.5){a.splice(j,1);a.splice(a[0].endsWith("x")?1:0,0,b)}}
+ return a};
+async function playRound(){
+ round++;field=null;rev=false;flip=false;ranks=[];skips=0;
+ let k,again=P[0].prize==4;for(let n=0;n<PICKS;n++){
+ do{k=await modal(`<b>ラウンド${round}：能力を獲得（${n+1}/${PICKS}）</b>${pool(P[0]).slice(0,P[0].prize==1?4:3).map(k=>`<button class="ab" data-k="${k}"><b>${AB[k][0]}</b><br>${AB[k][1]}</button>`).join("")}${again?`<button class="b" data-k="re" style="margin-top:10px">候補を引き直す（1回）</button>`:""}`);if(k=="re")again=false}while(k=="re");
+ P[0].ab.add(k);P.slice(1).forEach(p=>{const c=Object.keys(AB).filter(k=>!p.ab.has(k)&&k!="eye"&&(!k.endsWith("x")||p.ab.has(k.replace(/(_\w)?x$/,"")))&&(k!="g6s"||p.ab.has("g6")));p.ab.add(c[rnd(c.length)])});}
+ const d=[];for(let r=3;r<16;r++)for(const s of"♠♥♦♣")d.push({r,s});d.push(mk(16),mk(16));
+ d.sort(()=>Math.random()-.5);P.forEach(p=>{p.hand=[];p.fused=p.faked=p.hidden=p.born=false;p.revs=0;p.ones=0;p.l7=false;if(!p.ab.has("g10_ax"))p.stash=[];else{p.stash=p.stash||[];if(p.stash.length)fired(p,"10の節約術")}p.eight=p.chain=p.bound=p.forced=p.played=false;p.sp=3;p.dup=p.prize==2;p.swap=p.prize==3});d.forEach((c,i)=>P[i%4].hand.push(c));P.forEach(p=>{if(p.sleeve){p.hand.push(p.sleeve);p.sleeve=null}if(p.ab.has("kago")){p.hand.push(mk(8));fired(p,"八の加護")}if(p.ab.has("sup")){p.hand.push({r:3,s:"♠"});sort(p.hand);fired(p,"3の補充")}if(p.ab.has("g6r")){p.hand.push(mk(6));sort(p.hand);fired(p,"6の補充")}if(p.ab.has("g1a")&&p.prize==4){p.hand.push(mk(14),mk(14));sort(p.hand);fired(p,"一発逆転")}SUP.forEach(r=>{if(p.ab.has("s"+r)){p.hand.push(mk(r));sort(p.hand);fired(p,supName(r))}})});P.forEach(p=>sort(p.hand));
+ turn=last??rnd(4);let passes=0;say(`― ラウンド${round}開始。${P[turn].n}から ―`);
+ while(ranks.length<3){const p=P[turn];
+  if(alive(p)&&skips){skips--;passes++;say(`${p.n}は飛ばされた`);await sleep(600)}else if(alive(p)){
+   if(p.ab.has("jest")&&Math.random()<.2){p.hand.push(mk(16));sort(p.hand);fired(p,"反逆の道化")}
+   if(p.ab.has("prank")&&Math.random()<p.hand.filter(c=>c.r==16).length*.08){const o=p.hand.filter(c=>c.r<16);if(o.length){const d=o[rnd(o.length)];p.hand.splice(p.hand.indexOf(d),1);fired(p,"道化の悪戯");warn(p,[d]);if(!p.hand.length){finish(p,d.r);turn=(turn+1)%4;continue}}}
+   if(p.ab.has("pose")&&Math.random()<p.hand.filter(c=>c.r==16).length*.08){const q=P.filter(q=>q!=p&&alive(q)).sort((a,b)=>a.hand.length-b.hand.length)[0];if(q){q.hand.push(mk(3+rnd(14)));sort(q.hand);fired(p,"道化の雄姿");hurt(q,"手札が1枚増えたようだ。")}}
+   if(p.ab.has("g7a")&&Math.random()<.2){const o=p.hand.filter(c=>c.r<16&&c.r!=7);if(o.length){const d=o[rnd(o.length)];p.hand.splice(p.hand.indexOf(d),1,{r:7,s:d.s});sort(p.hand);fired(p,"7の引力")}}
+   if(p.i&&p.ab.has("spade")&&p.sp){const c=p.hand.find(c=>c.r==3&&c.s!="♠");if(c)USE.spade(p,c)}
+   if(p.i&&p.ab.has("eight")&&!p.eight&&!field){const c=p.hand.find(c=>c.r==7||c.r==9);if(c)USE.eight(p,c)}
+   if(field&&p.ab.has("lucky")&&Math.random()<.05){const down=r=>r==16?(rev?6:13):Math.max(3,Math.min(15,r+(rev?3:-3)));field.r=down(field.r);field.cards=field.cards.map(c=>({r:down(c.r),s:c.s}));fired(p,"おっとラッキー！")}
+   p.stash.forEach(c=>c.r=3+rnd(13));
+   if(p.i){const j=p.stash.findIndex(c=>p.hand.some(d=>d.r==c.r));if(j>=0)take(p,j)}
+   render();let cs,normal=false;
+   if(p.bound){}else if(p.i==0){useBr=false;cs=await ask("play");normal=useBr}else{await sleep(800);cs=ai(p);normal=cs?.normal}if(!p.bound){if(p.forced&&!cs&&field)cs=can(p);p.forced=false}
+   if(cs){passes=0;await play(p,cs,normal);if(field.r==8||field.cut){await sleep(700);say(field.cut?"場が流れた":"8切り！");if(field.r==8&&p.ab.has("chain"))p.chain=true;unflip();field=null;if(alive(p))continue}}
+   else{passes++;if(p.bound){p.bound=false;say(`${p.n}は動けない…パス`);await sleep(700)}else await pass(p)}}
+  if(field&&passes>=P.filter(q=>alive(q)&&q.i!=field.by).length){await sleep(600);turn=field.by;field=null;unflip();passes=0;skips=0;if(alive(P[turn]))continue}
+  turn=(turn+1)%4}
+ ranks.push(P.find(alive).i);last=ranks[3];ranks.forEach((i,n)=>{P[i].pts+=PT[n];P[i].prize=n+1});field=null;turn=-1;rev=flip=false;render();
+}
+async function game(){
+ for(;;){
+  $("ov").style.background="var(--bg)";
+  const m=await modal(`<div style="text-align:center"><h1 style="font-size:2.6rem">異能大富豪</h1><div style="font-size:2rem;letter-spacing:8px">♠♥♦♣</div></div><p style="text-align:center"><b>ゲーム設定</b><br><label>ラウンド数 <select id="sr">${opts([1,3,5,7,10],ROUNDS)}</select></label>　<label>毎ラウンドの能力獲得数 <select id="sa">${opts([1,2,3],PICKS)}</select></label></p>${Object.entries(MODES).map(([k,v])=>`<button class="ab" data-k="${k}"><b>${v.name}</b><br>${v.desc}</button>`).join("")}<p style="font-size:13px">3人のCPUと対戦。毎ラウンド能力を獲得します（CPUも獲得）。順位点は5・3・1・0点。<br>8切りあり、スペード3返しあり、ジョーカー2枚、革命あり。階段とカード交換はなし。</p>`);
+  $("ov").style.background="";ROUNDS=+$("sr").value;PICKS=+$("sa").value;
+  P.forEach(p=>{p.ab.clear();p.pts=0;p.br=2;p.prize=0;p.stash=[];p.sleeve=null;p.ones=0});round=0;last=null;logs=[];
+  while(round<ROUNDS){await playRound();
+   const table=(round<ROUNDS?ranks.map(i=>P[i]):[...P].sort((a,b)=>b.pts-a.pts)).map((p,n)=>`${n+1}. ${p.n}　${p.pts}点`).join("<br>");
+   const top=Math.max(...P.map(p=>p.pts));
+   await modal(`<b>${round<ROUNDS?`ラウンド${round}の結果`:`優勝：${P.filter(p=>p.pts==top).map(p=>p.n).join("、")}`}</b><p>${table}</p>${round<ROUNDS?`<p>次の特典　${PZ[P[0].prize-1]}</p>`:""}<button class="b" data-k="n">${round<ROUNDS?"次のラウンドへ":"タイトルへ戻る"}</button>`)}
+ }
+}
+render();game();
+</script></body></html>

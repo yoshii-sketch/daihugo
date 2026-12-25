@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<title>異能大富豪 通信対戦</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{margin:0;background:#1d5b4a;color:#f6f1df;font:15px/1.6 system-ui,sans-serif}
+main{max-width:720px;margin:auto;padding:12px;text-align:center}
+h1{color:#f2c14e;font-family:serif;margin:4px}
+.row{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:10px 0}
+.p{background:#164739;border-radius:8px;padding:6px 10px;border:2px solid transparent;font-size:13px}.turn{border-color:#f2c14e}
+.c{width:42px;height:62px;border-radius:6px;background:#fffdf6;color:#1c2430;border:0;font:700 17px Georgia,serif;padding:0;line-height:1.1}
+.r{color:#c0362c}.sel{transform:translateY(-8px);outline:3px solid #f2c14e}
+.b{background:#f2c14e;color:#1c2430;border:0;border-radius:6px;padding:9px 18px;font-weight:700}.b:disabled{opacity:.35}
+input,select{font-size:16px;padding:7px;border-radius:6px;border:0;margin:4px;max-width:9em}
+</style></head><body><main><h1>異能大富豪 通信対戦</h1><div id="msg" aria-live="polite"></div><div id="app"></div></main>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const $=i=>document.getElementById(i),PRE="inou-daifugo-",PT=[5,3,1,0];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const nm=r=>({11:"J",12:"Q",13:"K",14:"A",15:"2",16:"JK"}[r]||r);
+const face=(c,x="")=>`<button class="c ${"♥♦".includes(c.s)?"r":""} ${x}" data-id="${c.id}">${c.s}<br>${nm(c.r)}</button>`;
+const msg=t=>$("msg").textContent=t;
+let peer,host=false,conn,V=null,sel=new Set;
+// 共通ルール
+const rank=cs=>{const x=cs.filter(c=>c.r<16);return !x.length?16:x.every(c=>c.r==x[0].r)?x[0].r:0};
+const s3=(cs,f)=>f&&f.n==1&&f.r==16&&cs.length==1&&cs[0].r==3&&cs[0].s=="♠";
+function legal(cs,f,rev){const r=rank(cs);if(!cs.length||!r)return false;if(!f||s3(cs,f))return true;
+ if(cs.length!=f.n||f.r==16)return false;return r==16||(rev?r<f.r:r>f.r)}
+// ホスト側の進行
+let P=[],G=null,timer;
+const alive=i=>!G.ranks.includes(i),next=i=>{do i=(i+1)%4;while(!alive(i));return i};
+function deal(){const d=[];for(let r=3;r<16;r++)for(const s of"♠♥♦♣")d.push({r,s});d.push({r:16,s:"★"},{r:16,s:"★"});
+ d.sort(()=>Math.random()-.5);P.forEach(p=>p.hand=[]);d.forEach((c,i)=>{c.id=i;P[i%4].hand.push(c)});P.forEach(p=>p.hand.sort((a,b)=>a.r-b.r));
+ Object.assign(G,{field:null,rev:false,ranks:[],passes:0,over:false,turn:G.last??(Math.random()*4|0),log:"ラウンド開始"});push()}
+function move(i,ids){if(!G||G.over||i!=G.turn)return;const p=P[i],f=G.field;
+ if(ids){const cs=p.hand.filter(c=>ids.includes(c.id));if(cs.length!=ids.length||!legal(cs,f,G.rev))return;
+  const back=s3(cs,f),r=rank(cs);p.hand=p.hand.filter(c=>!cs.includes(c));G.field={cards:cs,n:cs.length,r,by:i};G.passes=0;
+  G.log=`${p.n}：${cs.map(c=>nm(c.r)).join(" ")}`;if(cs.length>=4){G.rev=!G.rev;G.log+="　革命！"}
+  if(!p.hand.length)G.ranks.push(i);
+  if(G.ranks.length==3){G.ranks.push([0,1,2,3].find(alive));G.last=G.ranks[3];G.ranks.forEach((j,n)=>P[j].pts+=PT[n]);G.over=true;G.field=null}
+  else if(r==8||back){G.log+=back?"　スペード3返し！":"　8切り！";G.field=null;if(!alive(i))G.turn=next(i)}
+  else G.turn=next(i)}
+ else{if(!f)return;G.log=`${p.n}：パス`;G.passes++;G.turn=next(i);
+  if(G.passes>=[0,1,2,3].filter(j=>alive(j)&&j!=f.by).length){G.turn=alive(f.by)?f.by:next(f.by);G.field=null;G.passes=0}}
+ push()}
+function cpu(){const p=P[G.turn],f=G.field,g={};p.hand.forEach(c=>(g[c.r]=g[c.r]||[]).push(c));
+ const o=Object.values(g).map(s=>f?(s.length<f.n&&s[0].r<16?s.concat(g[16]||[]):s).slice(0,f.n):s).filter(s=>legal(s,f,G.rev));
+ const v=s=>{const r=rank(s);return r==16?99:G.rev?-r:r};o.sort((a,b)=>v(a)-v(b));return o[0]?o[0].map(c=>c.id):null}
+const view=i=>({t:"v",me:i,hand:P[i].hand,field:G.field,rev:G.rev,turn:G.turn,round:G.round,rounds:G.rounds,over:G.over,log:G.log,
+ ps:P.map((p,j)=>({n:p.n,cpu:p.cpu,cnt:p.hand.length,pts:p.pts,rank:G.ranks.indexOf(j)+1}))});
+function push(){clearTimeout(timer);P.forEach((p,i)=>{if(i&&!p.cpu)p.c.send(view(i))});show(view(0));
+ if(!G.over&&P[G.turn].cpu)timer=setTimeout(()=>move(G.turn,cpu()),900)}
+// 画面
+function show(v){if(!V||V.turn!=v.turn||V.hand.length!=v.hand.length)sel.clear();V=v;draw()}
+function draw(){const v=V,mine=v.turn==v.me&&!v.over,cs=v.hand.filter(c=>sel.has(c.id));
+ msg(`ラウンド ${v.round}/${v.rounds}${v.rev?"　革命中":""}　${v.log}`);
+ let h=`<div class="row">${v.ps.map((p,i)=>`<div class="p ${v.turn==i&&!v.over?"turn":""}"><b>${esc(p.n)}</b>${i==v.me?"（自分）":p.cpu?"（CPU）":""}<br>${p.pts}点・${p.rank?p.rank+"位":p.cnt+"枚"}</div>`).join("")}</div>
+ <div class="row" style="min-height:66px">${v.field?v.field.cards.map(c=>face(c)).join(""):"場は空です"}</div>
+ <div class="row" id="hand">${v.hand.map(c=>face(c,sel.has(c.id)?"sel":"")).join("")}</div><div class="row">`;
+ if(mine)h+=`<button class="b" id="play" ${legal(cs,v.field,v.rev)?"":"disabled"}>出す</button><button class="b" id="pass" ${v.field?"":"disabled"}>パス</button>`;
+ if(v.over)h+=host?`<button class="b" id="next">${v.round<v.rounds?"次のラウンドへ":"もう一度遊ぶ"}</button>`:"ホストの操作を待っています";
+ $("app").innerHTML=h+"</div>";
+ if(mine){$("hand").onclick=e=>{const b=e.target.closest("[data-id]");if(!b)return;const id=+b.dataset.id;sel.has(id)?sel.delete(id):sel.add(id);draw()};
+  $("play").onclick=()=>act([...sel]);$("pass").onclick=()=>act(null)}
+ if(v.over&&host)$("next").onclick=()=>{if(G.round<G.rounds)G.round++;else{G.round=1;G.last=null;P.forEach(p=>p.pts=0)}deal()}}
+const act=ids=>{host?move(0,ids):conn.send({t:"m",ids});sel.clear()};
+// 接続
+const myName=()=>$("name").value.trim().slice(0,8)||"名無し";
+function lobby(names,code){$("app").innerHTML=`<p>部屋の番号</p><h1>${esc(code)}</h1><div class="row">${names.map(n=>`<div class="p">${esc(n)}</div>`).join("")}</div>`+
+ (host?`<label>ラウンド数 <select id="rn"><option>1</option><option>3</option><option selected>5</option></select></label> <button class="b" id="go" ${names.length<2?"disabled":""}>開始（空き席はCPU）</button>`:"ホストの開始を待っています");
+ if(host)$("go").onclick=()=>{const rounds=+$("rn").value;while(P.length<4)P.push({n:"CPU"+P.length,cpu:true,pts:0});G={round:1,rounds,last:null};deal()}}
+const tell=code=>{const names=P.map(p=>p.n);P.forEach((p,i)=>i&&p.c.send({t:"l",names,code}));lobby(names,code)};
+function create(){host=true;const code=String(1000+Math.random()*9000|0),n=myName();msg("部屋を作っています…");
+ peer=new Peer(PRE+code);
+ peer.on("open",()=>{msg("番号を友達に伝えてください");P=[{n,pts:0}];tell(code)});
+ peer.on("error",e=>msg("接続エラー："+e.type+"。ページを開き直してください"));
+ peer.on("connection",c=>{c.on("data",d=>{const i=P.findIndex(p=>p.c==c);
+   if(d.t=="j"){if(G||P.length>=4||i>0){c.send({t:"full"});return}P.push({n:String(d.n).slice(0,8),c,pts:0});tell(code)}
+   else if(d.t=="m"&&i>0&&(d.ids===null||Array.isArray(d.ids)))move(i,d.ids)});
+  c.on("close",()=>{const i=P.findIndex(p=>p.c==c);if(i<1)return;if(G){P[i].cpu=true;P[i].n+="(切断)";push()}else{P.splice(i,1);tell(code)}})})}
+function join(){const code=$("code").value.trim(),n=myName();if(!/^\d{4}$/.test(code))return msg("4桁の番号を入れてください");
+ msg("接続中…");host=false;if(peer)peer.destroy();peer=new Peer();
+ peer.on("error",e=>msg(e.type=="peer-unavailable"?"その番号の部屋がありません":"接続エラー："+e.type));
+ peer.on("open",()=>{conn=peer.connect(PRE+code,{reliable:true});
+  conn.on("open",()=>{msg("参加しました");conn.send({t:"j",n})});
+  conn.on("data",d=>{if(d.t=="l")lobby(d.names,d.code);else if(d.t=="v")show(d);else if(d.t=="full")msg("満員か、すでに始まっています")});
+  conn.on("close",()=>msg("ホストとの接続が切れました"))})}
+$("app").innerHTML=`<p><label>名前 <input id="name" maxlength="8"></label></p><p><button class="b" id="mk">部屋を作る</button></p><p><label>部屋の番号 <input id="code" inputmode="numeric" maxlength="4"></label> <button class="b" id="jn">参加する</button></p>`;
+if(window.Peer){$("mk").onclick=create;$("jn").onclick=join}else msg("通信ライブラリを読み込めませんでした");
+</script></body></html>
