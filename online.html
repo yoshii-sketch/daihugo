@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8">
-<title>異能大富豪 通信対戦 v0.9.35 β</title>
+<title>異能大富豪 通信対戦 v0.9.36 β</title>
 <meta name="claude:search" content="3人のCPUと遊ぶ大富豪ゲーム。ラウンドごとにローグライクのように特殊能力を獲得し、順位ポイントの合計で勝者を決める。緑の卓のカードゲーム。">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
@@ -17,7 +17,7 @@ h1{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-size:1.5rem;margin:
 #field{min-height:130px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
 .row{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;margin:8px 0}
 .c{width:42px;height:62px;border-radius:6px;background:var(--card);color:var(--black);border:0;font:700 17px Georgia,serif;display:flex;align-items:center;justify-content:center;flex-direction:column;line-height:1.1;padding:0}
-.c.r{color:var(--red)}.c.dim{filter:brightness(.68) saturate(.65)}body.rev{--bg:#4c1730;--panel:#361022}body.rev #info{font-size:18px;font-weight:700;color:var(--gold)}.c.rich{box-shadow:0 0 9px 4px #ff80ab}.c.sel{transform:translateY(-8px);outline:3px solid var(--gold)}
+.c.r{color:var(--red)}.c.dim{filter:brightness(.68) saturate(.65)}body.rev{--bg:#4c1730;--panel:#361022}body.rev #info{font-size:18px;font-weight:700;color:var(--gold)}.c.rich{box-shadow:0 0 12px 5px #ff80ab,0 0 25px 7px #ffcf50;border:2px solid #ffca55;background:linear-gradient(135deg,#fffdf6 0%,#ffe5f4 48%,#fff0a8 100%);animation:richPulse 1.7s ease-in-out infinite alternate;position:relative;z-index:1}@keyframes richPulse{from{box-shadow:0 0 7px 3px #ff80ab,0 0 13px 4px #ffcf50}to{box-shadow:0 0 15px 6px #ff80ab,0 0 27px 8px #ffcf50}}.c.sel{transform:translateY(-8px);outline:3px solid var(--gold)}
 button{cursor:pointer;font-family:inherit}
 .b{background:var(--gold);color:var(--black);border:0;border-radius:6px;padding:8px 18px;font-weight:700}
 .b:disabled{opacity:.35;cursor:default}.on{outline:3px solid var(--card)}
@@ -86,7 +86,7 @@ button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visi
  #cpus .p{font-size:10px}
  #act .b{font-size:12px}
 }
-@media(prefers-reduced-motion:reduce){.c.sel{transition:none}}
+@media(prefers-reduced-motion:reduce){.c.sel{transition:none}.c.rich{animation:none}}
 .countdown{flex:1 1 100%;text-align:center;color:var(--gold);font-size:13px;font-weight:700;padding:4px 6px;background:#0003;border-radius:6px}
 .version{font:600 11px/1.5 system-ui,sans-serif;color:var(--ink);opacity:.8;white-space:nowrap;vertical-align:middle}
 .waitAbility{background:#194e3f;border:2px solid var(--gold);border-radius:8px;padding:18px 12px;text-align:center;font-weight:700;line-height:1.6}
@@ -119,7 +119,7 @@ button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visi
 #cpus .p{padding-right:34px}
 .aiBadge{font-size:10px;color:var(--gold);font-weight:700}
 </style></head><body><div id="lobby" style="max-width:720px;margin:auto;padding:14px"></div><main id="gamearea" style="display:none">
-<h1>異能大富豪 <small class="version">v0.9.35 β</small></h1>
+<h1>異能大富豪 <small class="version">v0.9.36 β</small></h1>
 <div class="gameTop"><div id="info"></div><button id="cancelMatch" type="button" hidden>対戦中止</button></div><details class="strength"><summary>カードの強さ早見表（タップで表示）</summary>
 <div class="scale normal"><span>弱</span><span class="arrow">→</span><span class="rank">3</span><span class="rank">4</span><span class="rank">5</span><span class="rank">6</span><span class="rank">7</span><span class="rank">8</span><span class="rank">9</span><span class="rank">10</span><span class="rank">J</span><span class="rank">Q</span><span class="rank">K</span><span class="rank">A</span><span class="rank">2</span><span class="rank">JK</span><span class="arrow">→</span><span>強</span></div>
 <div class="scale reverse"><span>弱</span><span class="arrow">→</span><span class="rank">2</span><span class="rank">A</span><span class="rank">K</span><span class="rank">Q</span><span class="rank">J</span><span class="rank">10</span><span class="rank">9</span><span class="rank">8</span><span class="rank">7</span><span class="rank">6</span><span class="rank">5</span><span class="rank">4</span><span class="rank">3</span><span class="rank">JK</span><span class="arrow">→</span><span>強</span></div>
@@ -138,7 +138,7 @@ let ROUNDS=5,PICKS=1,HACK_ENABLED=true,EXCHANGE_ENABLED=true;
   let actor=0, prompt=null, pending=null, promptSerial=0, guestView=null, guestSelection=new Set();
   const TURN_LIMIT_MS=60000;
   let hostDeadline=0,hostTurnTimer=null,remoteTurnTimer=null,abilityDeadline=0;
-  const VERSION="v0.9.35 β";
+  const VERSION="v0.9.36 β";
   const abilityPrompts=new Map(),abilityPending=new Map(),abilityWaiting=new Set();
   let localAiMode=false;
   let resultScreen=null;
@@ -230,7 +230,7 @@ let ROUNDS=5,PICKS=1,HACK_ENABLED=true,EXCHANGE_ENABLED=true;
   const remoteView=i=>({t:'state',me:i,round,rounds:ROUNDS,turn,rev,field,logs:logs.slice(0,12),players:P.map(p=>({n:p.n,pts:p.pts,count:p.hand.length,ai:!!p.aiMode,rank:ranks.indexOf(p.i)+1,abilities:p.i==i?[...p.ab]:null})),hand:P[i].hand.map((c,j)=>({...c,index:j,dim:!usable(c,P[i],!!P[i].useBr)})),prompt:abilityPrompts.get(i)||(prompt&&prompt.player==i?{...prompt,hack:!P[i].used&&HACK_ENABLED?P[i].hack:null}:null),waitingAbility:abilityWaiting.has(i),result:resultScreen,visuals:visualEvents,actions:{dup:!!P[i].dup,swap:!!P[i].swap,hidden:!!P[i].hidden,sp:P[i].sp||0,l7:!!P[i].l7,born:!!P[i].born,eight:!!P[i].eight,fused:!!P[i].fused,br:P[i].br||0,useBr:!!P[i].useBr,forced:!!P[i].forced,stash:(P[i].stash||[]).length,jamUntil:P[i].jamUntil||0,maskUntil:P[i].maskUntil||0},abilities:AB,hackEnabled:HACK_ENABLED,exchangeEnabled:EXCHANGE_ENABLED,myHack:P[i].hack?HACK[P[i].hack][0]:null,hackUsed:!!P[i].used});
   function sync(){if(!host||!started)return;P.forEach((p,i)=>{if(i&&p.conn?.open)p.conn.send(remoteView(i))});}
   function sendLobbySettings(){if(!host||started)return;P.forEach((p,i)=>{if(i&&p.conn?.open)p.conn.send({t:'lobbySettings',hackEnabled:HACK_ENABLED,exchangeEnabled:EXCHANGE_ENABLED})})}
-  function lobbyView(){if(host&&!started){const r=$('sr'),a=$('sa');if(r&&a){ROUNDS=Number(r.value)||ROUNDS;PICKS=Number(a.value)||PICKS}}const names=P.filter(p=>p.conn||p.i==0).map(p=>safe(p.n));$('lobby').innerHTML=`<h1>異能大富豪 通信対戦 <small class="version">v0.9.35 β</small></h1><p>部屋番号：<strong>${safe(roomCode)}</strong></p><div class="row">${names.map(n=>`<div class="p">${n}</div>`).join('')}</div>`+(host?`<label>ラウンド数 <select id="sr">${opts([1,2,3,4,5],ROUNDS)}</select></label> <label>能力獲得数 <select id="sa">${opts([1,2,3,4,5],PICKS)}</select></label><p><label style="display:inline-flex;align-items:center;gap:8px;min-height:44px"><input id="hackEnabled" type="checkbox" ${HACK_ENABLED?'checked':''} style="width:22px;height:22px;accent-color:var(--gold)"> ハッキングスキルを使用する</label></p><p><label style="display:inline-flex;align-items:center;gap:8px;min-height:44px"><input id="exchangeEnabled" type="checkbox" ${EXCHANGE_ENABLED?'checked':''} style="width:22px;height:22px;accent-color:var(--gold)"> 順位によるカード交換を使用する</label></p><p><button class="b" id="start">開始（空席はCPU）</button></p>`:'<p>ホストの開始を待っています</p>');if(host){$('sr').onchange=e=>{ROUNDS=Number(e.target.value)};$('sa').onchange=e=>{PICKS=Number(e.target.value)};$('hackEnabled').onchange=e=>{HACK_ENABLED=e.target.checked;sendLobbySettings()};$('exchangeEnabled').onchange=e=>{EXCHANGE_ENABLED=e.target.checked;sendLobbySettings()};$('start').onclick=()=>{ROUNDS=+$('sr').value;PICKS=+$('sa').value;HACK_ENABLED=$('hackEnabled').checked;EXCHANGE_ENABLED=$('exchangeEnabled').checked;started=true;$('cancelMatch').hidden=false;P.forEach((p,i)=>{p.cpu=!(i==0||p.conn?.open)});$('lobby').style.display='none';$('gamearea').style.display='block';sync();game()};}}
+  function lobbyView(){if(host&&!started){const r=$('sr'),a=$('sa');if(r&&a){ROUNDS=Number(r.value)||ROUNDS;PICKS=Number(a.value)||PICKS}}const names=P.filter(p=>p.conn||p.i==0).map(p=>safe(p.n));$('lobby').innerHTML=`<h1>異能大富豪 通信対戦 <small class="version">v0.9.36 β</small></h1><p>部屋番号：<strong>${safe(roomCode)}</strong></p><div class="row">${names.map(n=>`<div class="p">${n}</div>`).join('')}</div>`+(host?`<label>ラウンド数 <select id="sr">${opts([1,2,3,4,5],ROUNDS)}</select></label> <label>能力獲得数 <select id="sa">${opts([1,2,3,4,5],PICKS)}</select></label><p><label style="display:inline-flex;align-items:center;gap:8px;min-height:44px"><input id="hackEnabled" type="checkbox" ${HACK_ENABLED?'checked':''} style="width:22px;height:22px;accent-color:var(--gold)"> ハッキングスキルを使用する</label></p><p><label style="display:inline-flex;align-items:center;gap:8px;min-height:44px"><input id="exchangeEnabled" type="checkbox" ${EXCHANGE_ENABLED?'checked':''} style="width:22px;height:22px;accent-color:var(--gold)"> 順位によるカード交換を使用する</label></p><p><button class="b" id="start">開始（空席はCPU）</button></p>`:'<p>ホストの開始を待っています</p>');if(host){$('sr').onchange=e=>{ROUNDS=Number(e.target.value)};$('sa').onchange=e=>{PICKS=Number(e.target.value)};$('hackEnabled').onchange=e=>{HACK_ENABLED=e.target.checked;sendLobbySettings()};$('exchangeEnabled').onchange=e=>{EXCHANGE_ENABLED=e.target.checked;sendLobbySettings()};$('start').onclick=()=>{ROUNDS=+$('sr').value;PICKS=+$('sa').value;HACK_ENABLED=$('hackEnabled').checked;EXCHANGE_ENABLED=$('exchangeEnabled').checked;started=true;$('cancelMatch').hidden=false;P.forEach((p,i)=>{p.cpu=!(i==0||p.conn?.open)});$('lobby').style.display='none';$('gamearea').style.display='block';sync();game()};}}
   function cancelMatch(){
     if(!host||!started)return;
     if(!window.confirm('対戦を中止しますか？\n全員の対戦が終了し、現在の進行状況は失われます。'))return;
@@ -294,7 +294,7 @@ let ROUNDS=5,PICKS=1,HACK_ENABLED=true,EXCHANGE_ENABLED=true;
   }
   function remoteAsk(i,label,need=1){if(label==='play'&&P[i].aiMode)return Promise.resolve(ai(P[i]));return new Promise(resolve=>{const serial=++promptSerial;prompt={kind:'hand',player:i,serial,hack:!P[i].used&&P[i].hack,label,need,optional:label.includes('任意'),stash:P[i].stash?.length||0};pending={player:i,serial,resolve};if(label.startsWith('カード交換')){prompt.deadline=Date.now()+TURN_LIMIT_MS;clearTimeout(remoteTurnTimer);remoteTurnTimer=setTimeout(()=>{if(pending?.serial===serial){say(`${P[i].n}の交換選択が時間切れになりました`);finishRemotePrompt(null)}},TURN_LIMIT_MS)}if(label=='play'){prompt.deadline=Date.now()+TURN_LIMIT_MS-(P[i].timePenalty?15000:0);P[i].timePenalty=false;clearTimeout(remoteTurnTimer);remoteTurnTimer=setTimeout(()=>{if(pending?.serial==serial){say(`${P[i].n}は時間切れで自動パス`);finishRemotePrompt(null)}},Math.max(1000,prompt.deadline-Date.now()))}sync()})}
   function remoteModal(i,html){return new Promise(resolve=>{const serial=++promptSerial;prompt={kind:'modal',player:i,serial,html,deadline:abilityDeadline||undefined};pending={player:i,serial,resolve:d=>resolve(d.key)};sync()})}
-  $('lobby').innerHTML='<h1>異能大富豪 通信対戦 <small class="version">v0.9.35 β</small></h1><p><label>名前 <input id="nick" maxlength="12"></label></p><button class="b" id="create">部屋を作る</button><p><label>部屋番号 <input id="code" maxlength="4" inputmode="numeric"></label> <button class="b" id="join">参加</button></p>';
+  $('lobby').innerHTML='<h1>異能大富豪 通信対戦 <small class="version">v0.9.36 β</small></h1><p><label>名前 <input id="nick" maxlength="12"></label></p><button class="b" id="create">部屋を作る</button><p><label>部屋番号 <input id="code" maxlength="4" inputmode="numeric"></label> <button class="b" id="join">参加</button></p>';
   $('create').onclick=hostCreate;$('join').onclick=joinRoom;
 
 const opts=(a,v)=>a.map(n=>`<option ${n==v?"selected":""}>${n}</option>`).join("");
@@ -579,6 +579,7 @@ function showDefense(d){
  const hint=document.createElement('p');hint.style.cssText='font-size:23px;color:#ffe57a;font-weight:bold;min-height:35px;overflow-wrap:anywhere';box.append(hint);
  const remainingEl=document.createElement('p');box.append(remainingEl);
  const area=document.createElement('div');area.style.cssText='display:flex;gap:8px;justify-content:center;flex-wrap:wrap;min-height:60px';box.append(area);root.append(box);document.body.append(root);
+ defenseUI={id:d.id,root,timer:null};
  let count=0,sequence=[],finished=false;
  const send=answer=>{if(finished||defenseUI?.id!==d.id)return;finished=true;if(host)submitDefense(0,{id:d.id,answer});else connection?.send({t:'hackDefense',id:d.id,answer});closeDefense(d.id)};
  const button=(label,fn)=>{const b=document.createElement('button');b.type='button';b.className='b';b.textContent=label;b.style.minHeight='44px';b.addEventListener('click',fn);area.append(b);return b};
@@ -605,7 +606,7 @@ function showDefense(d){
  const preview=c.preview||0;
  if(preview){hint.textContent='覚える：'+c.hint;setTimeout(()=>{hint.textContent='';setup()},preview)}else setup();
  const timer=setInterval(()=>{const n=Math.max(0,Math.ceil((d.deadline-Date.now())/1000));remainingEl.textContent=`残り ${n} 秒`;if(!n)closeDefense(d.id)},100);
- defenseUI={id:d.id,root,timer};
+ if(defenseUI?.id===d.id)defenseUI.timer=timer;else clearInterval(timer);
 }
 function closeDefense(id){if(!defenseUI||(id!==undefined&&defenseUI.id!==id))return;clearInterval(defenseUI.timer);defenseUI.root.remove();defenseUI=null}
 async function control(by,p){const jk=p.hand.filter(c=>c.r==16),o=new Map;
@@ -633,7 +634,7 @@ function omen(){const still=matchMedia("(prefers-reduced-motion:reduce)").matche
  document.body.append(e);if(!still){e.animate([{opacity:0},{opacity:1},{opacity:.35},{opacity:1}],900);
   for(const t of[e.children[0],e.children[1],document.querySelector("main")||e])t.animate([0,-24,20,-16,12,-8,0].map(v=>({transform:`translateX(${v}px) skewX(${v/2}deg)`})),600)}
  setTimeout(()=>e.remove(),1000)}
-const face=(c,extra="",at="")=>`<button class="c ${"♥♦".includes(c.s)?"r":""} ${c.rich?"rich":""} ${extra}" ${at}><span>${c.s}</span><span>${nm(c.r)}</span></button>`;
+const face=(c,extra="",at="")=>`<button class="c ${"♥♦".includes(c.s)?"r":""} ${c.rich?"rich":""} ${extra}" title="${c.rich?'✨ 豪遊カード':''}" ${at}><span>${c.s}</span><span>${nm(c.r)}</span></button>`;
 const fired=(p,k)=>{if(host&&started&&p.i!==0)broadcastVisual('ability',k);const eye=p.cpu&&P[0].ab.has("eye"),a=Object.values(AB).find(v=>v[0]==k);
  if(human(p)){const u={"9の錬金":"g9x","4の呪縛":"g4x","Qの勅命":"gqx"}[k];fx(u&&p.ab.has(u)?AB[u][0]:k)}else if(eye)fx("探偵の心眼");
  say(`${p.n}の能力が発動したようだ…`+(!p.cpu?`（${k}）`:eye?`（心眼：${k.startsWith("声援")?k:k+"／"+a[1]}）`:""))};
