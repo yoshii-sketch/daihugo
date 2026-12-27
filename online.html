@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8">
-<title>異能大富豪 通信対戦 v0.9.29 β</title>
+<title>異能大富豪 通信対戦 v0.9.31 β</title>
 <meta name="claude:search" content="3人のCPUと遊ぶ大富豪ゲーム。ラウンドごとにローグライクのように特殊能力を獲得し、順位ポイントの合計で勝者を決める。緑の卓のカードゲーム。">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
@@ -119,7 +119,7 @@ button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visi
 #cpus .p{padding-right:34px}
 .aiBadge{font-size:10px;color:var(--gold);font-weight:700}
 </style></head><body><div id="lobby" style="max-width:720px;margin:auto;padding:14px"></div><main id="gamearea" style="display:none">
-<h1>異能大富豪 <small class="version">v0.9.29 β</small></h1>
+<h1>異能大富豪 <small class="version">v0.9.31 β</small></h1>
 <div class="gameTop"><div id="info"></div><button id="cancelMatch" type="button" hidden>対戦中止</button></div><details class="strength"><summary>カードの強さ早見表（タップで表示）</summary>
 <div class="scale normal"><span>弱</span><span class="arrow">→</span><span class="rank">3</span><span class="rank">4</span><span class="rank">5</span><span class="rank">6</span><span class="rank">7</span><span class="rank">8</span><span class="rank">9</span><span class="rank">10</span><span class="rank">J</span><span class="rank">Q</span><span class="rank">K</span><span class="rank">A</span><span class="rank">2</span><span class="rank">JK</span><span class="arrow">→</span><span>強</span></div>
 <div class="scale reverse"><span>弱</span><span class="arrow">→</span><span class="rank">2</span><span class="rank">A</span><span class="rank">K</span><span class="rank">Q</span><span class="rank">J</span><span class="rank">10</span><span class="rank">9</span><span class="rank">8</span><span class="rank">7</span><span class="rank">6</span><span class="rank">5</span><span class="rank">4</span><span class="rank">3</span><span class="rank">JK</span><span class="arrow">→</span><span>強</span></div>
@@ -132,13 +132,13 @@ button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visi
 </main><section id="chatPanel" aria-label="対戦チャット"><details id="chatDetails"><summary>チャット <span id="chatUnread" aria-live="polite"></span></summary><div class="chatBody"><div id="chatMessages" role="log" aria-live="polite" aria-relevant="additions"></div><form id="chatForm"><input id="chatInput" maxlength="120" autocomplete="off" placeholder="メッセージ（120文字以内）" aria-label="チャットメッセージ"><button id="chatSend" type="submit">送信</button></form><p id="chatNotice">同じ部屋の参加者に表示されます。</p></div></details></section><div id="ov"><div class="box" id="box"></div></div>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script><script>
 const $=i=>document.getElementById(i),PT=[5,3,1,0];
-let ROUNDS=5,PICKS=1;
+let ROUNDS=5,PICKS=1,HACK_ENABLED=true;
   let lastGuestPromptSerial=null;
   let peer=null, host=false, connection=null, roomCode='', started=false, gameRunning=false;
   let actor=0, prompt=null, pending=null, promptSerial=0, guestView=null, guestSelection=new Set();
   const TURN_LIMIT_MS=60000;
   let hostDeadline=0,hostTurnTimer=null,remoteTurnTimer=null,abilityDeadline=0;
-  const VERSION="v0.9.29 β";
+  const VERSION="v0.9.31 β";
   const abilityPrompts=new Map(),abilityPending=new Map(),abilityWaiting=new Set();
   let localAiMode=false;
   let resultScreen=null;
@@ -227,9 +227,10 @@ let ROUNDS=5,PICKS=1;
     else if(connection?.open){localAiMode=e.target.checked;connection.send({t:'aiMode',enabled:localAiMode})}
   });
   const status=t=>{if(!started)$('lobby').insertAdjacentHTML('afterbegin',`<p>${safe(t)}</p>`)};
-  const remoteView=i=>({t:'state',me:i,round,rounds:ROUNDS,turn,rev,field,logs:logs.slice(0,12),players:P.map(p=>({n:p.n,pts:p.pts,count:p.hand.length,ai:!!p.aiMode,rank:ranks.indexOf(p.i)+1,abilities:p.i==i?[...p.ab]:null})),hand:P[i].hand.map((c,j)=>({...c,index:j,dim:!usable(c,P[i],!!P[i].useBr)})),prompt:abilityPrompts.get(i)||(prompt&&prompt.player==i?prompt:null),waitingAbility:abilityWaiting.has(i),result:resultScreen,visuals:visualEvents,actions:{dup:!!P[i].dup,swap:!!P[i].swap,hidden:!!P[i].hidden,sp:P[i].sp||0,l7:!!P[i].l7,born:!!P[i].born,eight:!!P[i].eight,fused:!!P[i].fused,br:P[i].br||0,useBr:!!P[i].useBr,forced:!!P[i].forced,stash:(P[i].stash||[]).length,jamUntil:P[i].jamUntil||0,maskUntil:P[i].maskUntil||0},abilities:AB,myHack:P[i].hack?HACK[P[i].hack][0]:null,hackUsed:!!P[i].used});
+  const remoteView=i=>({t:'state',me:i,round,rounds:ROUNDS,turn,rev,field,logs:logs.slice(0,12),players:P.map(p=>({n:p.n,pts:p.pts,count:p.hand.length,ai:!!p.aiMode,rank:ranks.indexOf(p.i)+1,abilities:p.i==i?[...p.ab]:null})),hand:P[i].hand.map((c,j)=>({...c,index:j,dim:!usable(c,P[i],!!P[i].useBr)})),prompt:abilityPrompts.get(i)||(prompt&&prompt.player==i?prompt:null),waitingAbility:abilityWaiting.has(i),result:resultScreen,visuals:visualEvents,actions:{dup:!!P[i].dup,swap:!!P[i].swap,hidden:!!P[i].hidden,sp:P[i].sp||0,l7:!!P[i].l7,born:!!P[i].born,eight:!!P[i].eight,fused:!!P[i].fused,br:P[i].br||0,useBr:!!P[i].useBr,forced:!!P[i].forced,stash:(P[i].stash||[]).length,jamUntil:P[i].jamUntil||0,maskUntil:P[i].maskUntil||0},abilities:AB,hackEnabled:HACK_ENABLED,myHack:P[i].hack?HACK[P[i].hack][0]:null,hackUsed:!!P[i].used});
   function sync(){if(!host||!started)return;P.forEach((p,i)=>{if(i&&p.conn?.open)p.conn.send(remoteView(i))});}
-  function lobbyView(){if(host&&!started){const r=$('sr'),a=$('sa');if(r&&a){ROUNDS=Number(r.value)||ROUNDS;PICKS=Number(a.value)||PICKS}}const names=P.filter(p=>p.conn||p.i==0).map(p=>safe(p.n));$('lobby').innerHTML=`<h1>異能大富豪 通信対戦 <small class="version">v0.9.29 β</small></h1><p>部屋番号：<strong>${safe(roomCode)}</strong></p><div class="row">${names.map(n=>`<div class="p">${n}</div>`).join('')}</div>`+(host?`<label>ラウンド数 <select id="sr">${opts([1,2,3,4,5],ROUNDS)}</select></label> <label>能力獲得数 <select id="sa">${opts([1,2,3,4,5],PICKS)}</select></label><p><button class="b" id="start">開始（空席はCPU）</button></p>`:'<p>ホストの開始を待っています</p>');if(host){$('sr').onchange=e=>{ROUNDS=Number(e.target.value)};$('sa').onchange=e=>{PICKS=Number(e.target.value)};$('start').onclick=()=>{ROUNDS=+$('sr').value;PICKS=+$('sa').value;started=true;$('cancelMatch').hidden=false;P.forEach((p,i)=>{p.cpu=!(i==0||p.conn?.open)});$('lobby').style.display='none';$('gamearea').style.display='block';sync();game()};}}
+  function sendLobbySettings(){if(!host||started)return;P.forEach((p,i)=>{if(i&&p.conn?.open)p.conn.send({t:'lobbySettings',hackEnabled:HACK_ENABLED})})}
+  function lobbyView(){if(host&&!started){const r=$('sr'),a=$('sa');if(r&&a){ROUNDS=Number(r.value)||ROUNDS;PICKS=Number(a.value)||PICKS}}const names=P.filter(p=>p.conn||p.i==0).map(p=>safe(p.n));$('lobby').innerHTML=`<h1>異能大富豪 通信対戦 <small class="version">v0.9.31 β</small></h1><p>部屋番号：<strong>${safe(roomCode)}</strong></p><div class="row">${names.map(n=>`<div class="p">${n}</div>`).join('')}</div>`+(host?`<label>ラウンド数 <select id="sr">${opts([1,2,3,4,5],ROUNDS)}</select></label> <label>能力獲得数 <select id="sa">${opts([1,2,3,4,5],PICKS)}</select></label><p><label style="display:inline-flex;align-items:center;gap:8px;min-height:44px"><input id="hackEnabled" type="checkbox" ${HACK_ENABLED?'checked':''} style="width:22px;height:22px;accent-color:var(--gold)"> ハッキングスキルを使用する</label></p><p><button class="b" id="start">開始（空席はCPU）</button></p>`:'<p>ホストの開始を待っています</p>');if(host){$('sr').onchange=e=>{ROUNDS=Number(e.target.value)};$('sa').onchange=e=>{PICKS=Number(e.target.value)};$('hackEnabled').onchange=e=>{HACK_ENABLED=e.target.checked;sendLobbySettings()};$('start').onclick=()=>{ROUNDS=+$('sr').value;PICKS=+$('sa').value;HACK_ENABLED=$('hackEnabled').checked;started=true;$('cancelMatch').hidden=false;P.forEach((p,i)=>{p.cpu=!(i==0||p.conn?.open)});$('lobby').style.display='none';$('gamearea').style.display='block';sync();game()};}}
   function cancelMatch(){
     if(!host||!started)return;
     if(!window.confirm('対戦を中止しますか？\n全員の対戦が終了し、現在の進行状況は失われます。'))return;
@@ -237,10 +238,10 @@ let ROUNDS=5,PICKS=1;
     setTimeout(()=>{peer?.destroy();window.location.reload()},180);
   }
   $('cancelMatch').addEventListener('click',cancelMatch);
-  function hostCreate(){if(!window.Peer)return status('PeerJSを読み込めません');host=true;roomCode=String(1000+Math.random()*9000|0);peer=new Peer('inou-daifugo-'+roomCode);peer.on('open',()=>{P[0].n=($('nick').value.trim()||'ホスト').slice(0,12);P[0].cpu=false;lobbyView()});peer.on('error',e=>status('接続エラー：'+e.type));peer.on('connection',c=>{c.on('data',d=>{let i=P.findIndex(p=>p.conn===c);if(d?.t==='hackDefense'&&i>0){submitDefense(i,d);return}if(d?.t==='aiMode'&&i>0){setAiMode(i,d.enabled===true);return}if(d?.t=='chat'&&i>0){acceptChat(i,d.text);return}if(d?.t=='join'){if(started||P.filter(p=>p.conn).length>=3){c.send({t:'full'});return}i=P.findIndex((p,j)=>j>0&&!p.conn);if(i<0)return;P[i].conn=c;P[i].cpu=false;P[i].n=String(d.name||'参加者').slice(0,12);c.send({t:'seat',i});c.send({t:'chatHistory',messages:chatHistory});lobbyView();P.forEach((p,j)=>{if(j&&p.conn?.open)p.conn.send({t:'lobby',names:P.filter(q=>q.conn||q.i==0).map(q=>q.n),code:roomCode})})}else if(d?.t=='answer'&&i==pending?.player&&d.serial==pending.serial){pending.resolve(d);pending=null}else if(d?.t==='action'&&abilityPending.has(i)&&d.serial===abilityPrompts.get(i)?.serial){
+  function hostCreate(){if(!window.Peer)return status('PeerJSを読み込めません');host=true;roomCode=String(1000+Math.random()*9000|0);peer=new Peer('inou-daifugo-'+roomCode);peer.on('open',()=>{P[0].n=($('nick').value.trim()||'ホスト').slice(0,12);P[0].cpu=false;lobbyView()});peer.on('error',e=>status('接続エラー：'+e.type));peer.on('connection',c=>{c.on('data',d=>{let i=P.findIndex(p=>p.conn===c);if(d?.t==='hackDefense'&&i>0){submitDefense(i,d);return}if(d?.t==='aiMode'&&i>0){setAiMode(i,d.enabled===true);return}if(d?.t=='chat'&&i>0){acceptChat(i,d.text);return}if(d?.t=='join'){if(started||P.filter(p=>p.conn).length>=3){c.send({t:'full'});return}i=P.findIndex((p,j)=>j>0&&!p.conn);if(i<0)return;P[i].conn=c;P[i].cpu=false;P[i].n=String(d.name||'参加者').slice(0,12);c.send({t:'seat',i});c.send({t:'chatHistory',messages:chatHistory});lobbyView();P.forEach((p,j)=>{if(j&&p.conn?.open)p.conn.send({t:'lobby',names:P.filter(q=>q.conn||q.i==0).map(q=>q.n),code:roomCode,hackEnabled:HACK_ENABLED})})}else if(d?.t=='answer'&&i==pending?.player&&d.serial==pending.serial){pending.resolve(d);pending=null}else if(d?.t==='action'&&abilityPending.has(i)&&d.serial===abilityPrompts.get(i)?.serial){
       const entry=abilityPending.get(i);if(d.choice==='modal'&&(entry.choices.includes(d.key)||d.key==='re'&&entry.again))entry.finish(d.key);
      }else if(d?.t==='block'){blockHack(d.id)}else if(d?.t==='action'&&i==actor&&prompt?.player==i&&d.serial==prompt.serial){remoteAction(i,d)}});c.on('close',()=>{const i=P.findIndex(p=>p.conn===c);if(i<1)return;P[i].conn=null;P[i].cpu=true;if(!started)lobbyView();else{P[i].n+='(CPU)';if(abilityPending.has(i))abilityPending.get(i).finish('__timeout__');if(pending?.player==i){pending.resolve({choice:'cancel',indices:[]});pending=null}sync()}})})}
-  function joinRoom(){if(!window.Peer)return status('PeerJSを読み込めません');roomCode=$('code').value.trim();if(!/^\d{4}$/.test(roomCode))return status('4桁の部屋番号を入力してください');peer=new Peer();peer.on('error',e=>status('接続エラー：'+e.type));peer.on('open',()=>{connection=peer.connect('inou-daifugo-'+roomCode,{reliable:true});connection.on('open',()=>connection.send({t:'join',name:($('nick').value.trim()||'参加者').slice(0,12)}));connection.on('data',d=>{if(d.t==='hackRoulette'){showRoulette(d.kind,d.round);return}else if(d.t==='hackFeedback'){guestHackFeedback(d.message);return}else if(d.t==='hackChallenge'){showDefense(d);return}else if(d.t==='hackClose'){closeDefense(d.id);return}else if(d.t=='chat'){receiveChat(d.msg)}else if(d.t=='chatHistory'){for(const m of d.messages||[])receiveChat(m)}else if(d.t=='lobby'){$('lobby').innerHTML=`<h1>部屋 ${safe(d.code)}</h1><p>${d.names.map(safe).join(' / ')}</p><p>開始を待っています</p>`}else if(d.t=='state'){started=true;$('lobby').style.display='none';$('gamearea').style.display='block';if(d.prompt?.serial!==lastGuestPromptSerial){guestSelection.clear();lastGuestPromptSerial=d.prompt?.serial??null}if(guestView?.result&&!d.result&&d.round===guestView.result.round){d.result=guestView.result}guestView=d;localAiMode=!!d.players[d.me]?.ai;drawGuest();receiveVisuals(d.visuals)}else if(d.t=='roundResult'){if(guestView){guestView={...guestView,result:d.result,prompt:null};drawGuest()}}else if(d.t=='finished'){if(d.result){guestView={...guestView,result:d.result,prompt:null};drawGuest()}else if(!guestView?.result)$('act').innerHTML='<section class="resultPanel">対戦終了。ホストの次の開始を待っています。</section>'}else if(d.t=='cancelled'){guestView=null;$('hand').innerHTML='';$('act').innerHTML='<section class="resultPanel"><h2>対戦が中止されました</h2><p>ホストが対戦を中止しました。新しい部屋に参加してください。</p></section>'}else if(d.t=='full')status('満員または開始済みです')});connection.on('close',()=>status('ホストとの接続が切れました'))})}
+  function joinRoom(){if(!window.Peer)return status('PeerJSを読み込めません');roomCode=$('code').value.trim();if(!/^\d{4}$/.test(roomCode))return status('4桁の部屋番号を入力してください');peer=new Peer();peer.on('error',e=>status('接続エラー：'+e.type));peer.on('open',()=>{connection=peer.connect('inou-daifugo-'+roomCode,{reliable:true});connection.on('open',()=>connection.send({t:'join',name:($('nick').value.trim()||'参加者').slice(0,12)}));connection.on('data',d=>{if(d.t==='hackRoulette'){showRoulette(d.kind,d.round);return}else if(d.t==='hackFeedback'){guestHackFeedback(d.message);return}else if(d.t==='hackChallenge'){showDefense(d);return}else if(d.t==='hackClose'){closeDefense(d.id);return}else if(d.t=='chat'){receiveChat(d.msg)}else if(d.t=='chatHistory'){for(const m of d.messages||[])receiveChat(m)}else if(d.t==='lobbySettings'){const status=$('guestHackSetting');if(status)status.textContent='ハッキングスキル：'+(d.hackEnabled?'あり':'なし')}else if(d.t=='lobby'){$('lobby').innerHTML=`<h1>部屋 ${safe(d.code)}</h1><p>${d.names.map(safe).join(' / ')}</p><p>開始を待っています</p><p id="guestHackSetting">ハッキングスキル：${d.hackEnabled?'あり':'なし'}</p>`}else if(d.t=='state'){started=true;$('lobby').style.display='none';$('gamearea').style.display='block';if(d.prompt?.serial!==lastGuestPromptSerial){guestSelection.clear();lastGuestPromptSerial=d.prompt?.serial??null}if(guestView?.result&&!d.result&&d.round===guestView.result.round){d.result=guestView.result}guestView=d;localAiMode=!!d.players[d.me]?.ai;drawGuest();receiveVisuals(d.visuals)}else if(d.t=='roundResult'){if(guestView){guestView={...guestView,result:d.result,prompt:null};drawGuest()}}else if(d.t=='finished'){if(d.result){guestView={...guestView,result:d.result,prompt:null};drawGuest()}else if(!guestView?.result)$('act').innerHTML='<section class="resultPanel">対戦終了。ホストの次の開始を待っています。</section>'}else if(d.t=='cancelled'){guestView=null;$('hand').innerHTML='';$('act').innerHTML='<section class="resultPanel"><h2>対戦が中止されました</h2><p>ホストが対戦を中止しました。新しい部屋に参加してください。</p></section>'}else if(d.t=='full')status('満員または開始済みです')});connection.on('close',()=>status('ホストとの接続が切れました'))})}
   function guestSend(choice,indices=[],extra={}){if(connection?.open&&guestView?.prompt)connection.send({t:'action',serial:guestView.prompt.serial,choice,indices,...extra});guestSelection.clear()}
   function guestCanPlay(v,selected){
     if(!v?.prompt||v.prompt.kind!=='hand'||v.prompt.label!=='play'||!selected.length)return false;
@@ -258,7 +259,7 @@ let ROUNDS=5,PICKS=1;
     const r=ranks[0];
     return v.rev&&!v.actions?.useBr?r<f.r:r>f.r;
   }
-  function drawGuest(){const v=guestView;if(!v)return;document.body.classList.toggle("rev",!!v.rev);const pr=v.prompt;const mine=pr?.kind=='hand'&&!localAiMode;const selected=[...guestSelection];const canSubmit=guestCanPlay(v,selected);const cards=v.hand;const cs=cards.filter(c=>guestSelection.has(c.index));$('info').textContent=`ラウンド ${v.round}/${v.rounds} ${v.rev?'革命中':''}`;
+  function drawGuest(){const v=guestView;if(!v)return;document.body.classList.toggle("rev",!!v.rev);const pr=v.prompt;const mine=pr?.kind=='hand'&&!localAiMode;const selected=[...guestSelection];const canSubmit=guestCanPlay(v,selected);const cards=v.hand;const cs=cards.filter(c=>guestSelection.has(c.index));$('info').textContent=`ラウンド ${v.round}/${v.rounds} ${v.rev?'革命中':''} ${v.hackEnabled?'💻あり':'💻なし'}`;
     $('cpus').innerHTML=v.players.filter((p,i)=>i!=v.me).map(p=>`<div class="p ${v.turn==v.players.indexOf(p)?'turn':''}"><b>${safe(p.n)}</b> ${p.ai?'<span class="aiBadge">AI</span> ':''}${p.pts}点<br>${p.rank?p.rank+'位':p.count+'枚'}</div>`).join('');
     $('me').innerHTML=guestAiMenu(localAiMode)+`<b>${safe(v.players[v.me].n)}</b> ${v.players[v.me].pts}点<br>`+`<p style="color:var(--gold)">💻 ${safe(v.myHack||'ハッキングなし')}${v.hackUsed?'（使用済み）':''}</p>`+abBox((v.players[v.me].abilities||[]).length,(v.players[v.me].abilities||[]).map(k=>`<b>${safe(AB[k]?.[0]||k)}</b>：${safe(AB[k]?.[1]||'')}`).concat(pr?.hack||v.myHack?['<b>💻 '+safe(v.myHack||HACK[pr.hack]?.[0]||'')+'</b>：'+safe(HACK[pr?.hack]?.[1]||Object.values(HACK).find(x=>x[0]===v.myHack)?.[1]||'')+(v.hackUsed?'（使用済み）':'')]:[]).join('<br>'));
     $('field').innerHTML=v.field?`<div>${safe(v.players[v.field.by].n)}の場</div><div class="row">${v.field.cards.map(c=>face(c)).join('')}</div>`:'場は空です';
@@ -293,7 +294,7 @@ let ROUNDS=5,PICKS=1;
   }
   function remoteAsk(i,label,need=1){if(label==='play'&&P[i].aiMode)return Promise.resolve(ai(P[i]));return new Promise(resolve=>{const serial=++promptSerial;prompt={kind:'hand',player:i,serial,hack:!P[i].used&&P[i].hack,label,need,optional:label.includes('任意'),stash:P[i].stash?.length||0};pending={player:i,serial,resolve};if(label=='play'){prompt.deadline=Date.now()+TURN_LIMIT_MS-(P[i].timePenalty?15000:0);P[i].timePenalty=false;clearTimeout(remoteTurnTimer);remoteTurnTimer=setTimeout(()=>{if(pending?.serial==serial){say(`${P[i].n}は時間切れで自動パス`);finishRemotePrompt(null)}},Math.max(1000,prompt.deadline-Date.now()))}sync()})}
   function remoteModal(i,html){return new Promise(resolve=>{const serial=++promptSerial;prompt={kind:'modal',player:i,serial,html,deadline:abilityDeadline||undefined};pending={player:i,serial,resolve:d=>resolve(d.key)};sync()})}
-  $('lobby').innerHTML='<h1>異能大富豪 通信対戦 <small class="version">v0.9.29 β</small></h1><p><label>名前 <input id="nick" maxlength="12"></label></p><button class="b" id="create">部屋を作る</button><p><label>部屋番号 <input id="code" maxlength="4" inputmode="numeric"></label> <button class="b" id="join">参加</button></p>';
+  $('lobby').innerHTML='<h1>異能大富豪 通信対戦 <small class="version">v0.9.31 β</small></h1><p><label>名前 <input id="nick" maxlength="12"></label></p><button class="b" id="create">部屋を作る</button><p><label>部屋番号 <input id="code" maxlength="4" inputmode="numeric"></label> <button class="b" id="join">参加</button></p>';
   $('create').onclick=hostCreate;$('join').onclick=joinRoom;
 
 const opts=(a,v)=>a.map(n=>`<option ${n==v?"selected":""}>${n}</option>`).join("");
@@ -430,7 +431,7 @@ document.addEventListener('click',e=>{if(e.target.closest('#abd>summary'))abOpen
 let rouletteTimer=null,rouletteOverlay=null;
 function closeRoulette(){clearInterval(rouletteTimer);rouletteTimer=null;rouletteOverlay?.remove();rouletteOverlay=null}
 function showRoulette(kind,roundNo){
- closeRoulette();const names=Object.values(HACK).map(x=>x[0]);
+ closeDefense();closeRoulette();const names=Object.values(HACK).map(x=>x[0]);
  const root=document.createElement('div');root.style.cssText='position:fixed;inset:0;z-index:90;background:#071c19ee;display:flex;align-items:center;justify-content:center;padding:14px;color:#fff';
  const panel=document.createElement('section');panel.style.cssText='width:min(460px,100%);padding:26px 16px;border:3px solid #f2c14e;border-radius:16px;background:#164739;text-align:center;box-shadow:0 12px 40px #0009';
  const title=document.createElement('h2');title.textContent=`ラウンド${roundNo} ハッキングルーレット`;
@@ -494,7 +495,7 @@ let attack=null,hackSerial=0,seenHack=0,defenseUI=null;
 const DEFENSE_MS=5000;
 function targetsFor(p,t){if(AIM.includes(p.hack))return Number.isInteger(t)&&t>=0&&t<4&&t!==p.i&&alive(P[t])?[t]:[];
  return P.filter(q=>q.i!==p.i&&alive(q)).map(q=>q.i)}
-function useHack(p,t){if(p.used||!HACK[p.hack]||attack||!alive(p)||(p.hack==='pop'&&!field)||(p.hack==='edit'&&!field))return;
+function useHack(p,t){if(!HACK_ENABLED||p.used||!HACK[p.hack]||attack||!alive(p)||(p.hack==='pop'&&!field)||(p.hack==='edit'&&!field))return;
  const targets=targetsFor(p,t);if(!targets.length)return;
  p.used=true;
  if(AIM.includes(p.hack)){hackFeedback(p.i,`${P[targets[0]].n}の次の手番に「${HACK[p.hack][0]}」を予約した！`);reserved.push({by:p,t:targets[0],kind:p.hack});render();sync();return}
@@ -529,12 +530,25 @@ function challengeFor(kind,target){
 function pauseTurn(ms){if(hostDeadline){hostDeadline+=ms;clearTimeout(hostTurnTimer);hostTurnTimer=setTimeout(()=>{if(mode==='play'&&done){const f=done;mode=done=null;sel.clear();f(null)}},Math.max(0,hostDeadline-Date.now()))}
  if(remoteTurnTimer&&prompt?.deadline){prompt.deadline+=ms;clearTimeout(remoteTurnTimer);const serial=prompt.serial;remoteTurnTimer=setTimeout(()=>{if(pending?.serial===serial)finishRemotePrompt(null)},Math.max(0,prompt.deadline-Date.now()))}sync()}
 function launch(p,targets,kind=p.hack){return new Promise(resolve=>{
- const duration=({swap:6000,del:5000,take:4000,pop:4000,jam:5000,edit:4000,time:3000,steal:5000})[kind]||5000;const id=++hackSerial,challenge=challengeFor(kind,targets[0]),a=attack={id,kind,attacker:p.i,challenge,targets:new Set(targets),resolved:new Set(),resolve};
- pauseTurn(duration+250);say(`⚠ ${HACK[kind][0]}：防御開始`);
- for(const i of targets){const q=P[i];if(aiControlled(q)){setTimeout(()=>submitDefense(i,{id,answer:Math.random()<.25?challenge.answer:'fail'}),700+rnd(3000))}
- else if(i===0)showDefense({id,kind,challenge,deadline:Date.now()+duration});
- else q.conn?.send({t:'hackChallenge',id,kind,challenge,deadline:Date.now()+duration});}
- a.timer=setTimeout(()=>finishDefense(false),duration);sync();
+ const duration=({swap:6000,del:5000,take:4000,pop:4000,jam:5000,edit:4000,time:3000,steal:5000})[kind]||5000;
+ const id=++hackSerial,challenge=challengeFor(kind,targets[0]);
+ const a=attack={id,kind,attacker:p.i,challenge,targets:new Set(targets),resolved:new Set(),resolve};
+ // Set the timeout first so even a client-side rendering failure cannot stop the game.
+ a.timer=setTimeout(()=>{if(attack===a)finishDefense(false)},duration+300);
+ try{
+  pauseTurn(duration+650);say(`⚠ ${HACK[kind][0]}：防御開始`);
+  const deadline=Date.now()+duration;
+  for(const i of targets){
+   const q=P[i];
+   try{
+    if(aiControlled(q)){setTimeout(()=>submitDefense(i,{id,answer:Math.random()<.25?challenge.answer:'fail'}),700+rnd(Math.max(100,Math.min(2200,duration-1000))))}
+    else if(i===0)showDefense({id,kind,challenge,deadline});
+    else if(q.conn?.open)q.conn.send({t:'hackChallenge',id,kind,challenge,deadline});
+    else submitDefense(i,{id,answer:'disconnected'});
+   }catch(e){console.error('hack defender error',e);submitDefense(i,{id,answer:'error'})}
+  }
+  sync();
+ }catch(e){console.error('hack launch error',e);if(attack===a)finishDefense(false)}
 })}
 function finishDefense(blocked){const a=attack;if(!a)return;clearTimeout(a.timer);attack=null;closeDefense(a.id);P.forEach((q,i)=>{if(i&&q.conn?.open)q.conn.send({t:'hackClose',id:a.id})});say(blocked?'ハッキング阻止成功！':'ハッキング防御失敗！');if(blocked){banner('cut','阻止成功！');hackFeedback(a.attacker,'ハッキングを阻止された！')}a.resolve(!blocked);sync()}
 function submitDefense(i,d){const a=attack;if(!a||d.id!==a.id||!a.targets.has(i)||a.resolved.has(i))return;
@@ -592,7 +606,7 @@ function endPrompt(p){if(actor!==p.i)return;sel.clear();if(p.cpu)return;
  else if(mode=='play'){const f=done;mode=done=null;clearTurnTimeout();f(null)}}
 function blockHack(id){if(attack?.id===id)finishDefense(true)}
 function runHack(p,target){if(!alive(p))return;if(p.hack!=='steal')hackFeedback(p.i,`「${HACK[p.hack][0]}」成功！`);say(`${p.n}のいかさま「${HACK[p.hack][0]}」が成功！`);banner('s3',HACK[p.hack][0]+'！');
- if(p.hack==='pop'){field=null;unflip();skips=0}
+ if(p.hack==='pop'){field=null;unflip();skips=0;say('ポップアップ攻撃で場が流れた！');sync()}
  else if(p.hack==='swap'){const q=P.filter(q=>q!==p&&alive(q)).sort((a,b)=>a.hand.length-b.hand.length)[0];if(q)[p.hand,q.hand]=[q.hand,p.hand]}
  else if(p.hack==='del'){P.filter(alive).forEach(q=>{q.hand=q.hand.filter(c=>c.r!==15);if(!q.hand.length){finish(q,0);endPrompt(q)}})}
  else if(p.hack==='jam'){P[target].jamUntil=Date.now()+15000}
@@ -613,7 +627,7 @@ const fired=(p,k)=>{if(host&&started&&p.i!==0)broadcastVisual('ability',k);const
 function render(){
    if(host&&started)sync();
  document.body.classList.toggle("rev",rev);
- $("info").textContent=`ラウンド ${round}/${ROUNDS}　${rev?"革命中（弱い数字が勝つ）":"通常"}`;
+ $("info").textContent=`ラウンド ${round}/${ROUNDS}　${rev?"革命中（弱い数字が勝つ）":"通常"}　ハッキング${HACK_ENABLED?'あり':'なし'}`;
  const st=p=>ranks.includes(p.i)?`${ranks.indexOf(p.i)+1}位で上がり`:`残り${p.hand.length}枚`;
  $("cpus").innerHTML=P.slice(1).map(p=>`<div class="p ${turn===p.i?"turn":""}"><b>${p.n}</b> ${p.aiMode?'<span class="aiBadge">AI</span> ':''}${p.pts}点<br>${st(p)}${aiMenu(p.i,false)}</div>`).join("");
  const me=P[0];$("me").className="p"+(turn==0?" turn":"");
@@ -782,12 +796,16 @@ const pool=p=>{const a=Object.keys(AB).filter(k=>!p.ab.has(k)&&(!k.endsWith("x")
  for(const b of["jest","sup","kago","g6r","tr","g1a",...SUP.map(r=>"s"+r)]){const j=a.indexOf(b);if(j>=0&&GR.find(g=>g.includes(b)).some(x=>p.ab.has(x))&&Math.random()<.5){a.splice(j,1);a.splice(a[0].endsWith("x")?1:0,0,b)}}
  return a};
 async function playRound(){
- round++;returnBorrowedPerks();field=null;rev=false;flip=false;ranks=[];skips=0;
-   const keys=Object.keys(HACK);
-   P.forEach(p=>{p.hack=keys[rnd(keys.length)];p.used=false});
-   showRoulette(P[0].hack,round);
-   P.forEach((p,i)=>{if(i&&p.conn?.open)p.conn.send({t:'hackRoulette',round,kind:p.hack})});
-   sync();await sleep(4300);
+ round++;closeDefense();returnBorrowedPerks();field=null;rev=false;flip=false;ranks=[];skips=0;
+   P.forEach(p=>{p.hack=null;p.used=false});
+   reserved=[];closeRoulette();
+   if(HACK_ENABLED){
+     const keys=Object.keys(HACK);
+     P.forEach(p=>{p.hack=keys[rnd(keys.length)]});
+     showRoulette(P[0].hack,round);
+     P.forEach((p,i)=>{if(i&&p.conn?.open)p.conn.send({t:'hackRoulette',round,kind:p.hack})});
+     sync();await sleep(4300);
+   }else sync();
 
    for(let n=0;n<PICKS;n++){
      abilityWaiting.clear();
