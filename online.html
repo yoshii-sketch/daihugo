@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8">
-<title>異能大富豪 通信対戦 v0.9.36 β</title>
+<title>異能大富豪 通信対戦 v0.9.37 β</title>
 <meta name="claude:search" content="3人のCPUと遊ぶ大富豪ゲーム。ラウンドごとにローグライクのように特殊能力を獲得し、順位ポイントの合計で勝者を決める。緑の卓のカードゲーム。">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
@@ -119,7 +119,7 @@ button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visi
 #cpus .p{padding-right:34px}
 .aiBadge{font-size:10px;color:var(--gold);font-weight:700}
 </style></head><body><div id="lobby" style="max-width:720px;margin:auto;padding:14px"></div><main id="gamearea" style="display:none">
-<h1>異能大富豪 <small class="version">v0.9.36 β</small></h1>
+<h1>異能大富豪 <small class="version">v0.9.37 β</small></h1>
 <div class="gameTop"><div id="info"></div><button id="cancelMatch" type="button" hidden>対戦中止</button></div><details class="strength"><summary>カードの強さ早見表（タップで表示）</summary>
 <div class="scale normal"><span>弱</span><span class="arrow">→</span><span class="rank">3</span><span class="rank">4</span><span class="rank">5</span><span class="rank">6</span><span class="rank">7</span><span class="rank">8</span><span class="rank">9</span><span class="rank">10</span><span class="rank">J</span><span class="rank">Q</span><span class="rank">K</span><span class="rank">A</span><span class="rank">2</span><span class="rank">JK</span><span class="arrow">→</span><span>強</span></div>
 <div class="scale reverse"><span>弱</span><span class="arrow">→</span><span class="rank">2</span><span class="rank">A</span><span class="rank">K</span><span class="rank">Q</span><span class="rank">J</span><span class="rank">10</span><span class="rank">9</span><span class="rank">8</span><span class="rank">7</span><span class="rank">6</span><span class="rank">5</span><span class="rank">4</span><span class="rank">3</span><span class="rank">JK</span><span class="arrow">→</span><span>強</span></div>
@@ -132,13 +132,13 @@ button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visi
 </main><section id="chatPanel" aria-label="対戦チャット"><details id="chatDetails"><summary>チャット <span id="chatUnread" aria-live="polite"></span></summary><div class="chatBody"><div id="chatMessages" role="log" aria-live="polite" aria-relevant="additions"></div><form id="chatForm"><input id="chatInput" maxlength="120" autocomplete="off" placeholder="メッセージ（120文字以内）" aria-label="チャットメッセージ"><button id="chatSend" type="submit">送信</button></form><p id="chatNotice">同じ部屋の参加者に表示されます。</p></div></details></section><div id="ov"><div class="box" id="box"></div></div>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script><script>
 const $=i=>document.getElementById(i),PT=[5,3,1,0];
-let ROUNDS=5,PICKS=1,HACK_ENABLED=true,EXCHANGE_ENABLED=true;
+let ROUNDS=5,PICKS=1,HACK_ENABLED=true,EXCHANGE_ENABLED=true,STAIRS_ENABLED=false;
   let lastGuestPromptSerial=null;
   let peer=null, host=false, connection=null, roomCode='', started=false, gameRunning=false;
   let actor=0, prompt=null, pending=null, promptSerial=0, guestView=null, guestSelection=new Set();
   const TURN_LIMIT_MS=60000;
   let hostDeadline=0,hostTurnTimer=null,remoteTurnTimer=null,abilityDeadline=0;
-  const VERSION="v0.9.36 β";
+  const VERSION="v0.9.37 β";
   const abilityPrompts=new Map(),abilityPending=new Map(),abilityWaiting=new Set();
   let localAiMode=false;
   let resultScreen=null;
@@ -227,10 +227,10 @@ let ROUNDS=5,PICKS=1,HACK_ENABLED=true,EXCHANGE_ENABLED=true;
     else if(connection?.open){localAiMode=e.target.checked;connection.send({t:'aiMode',enabled:localAiMode})}
   });
   const status=t=>{if(!started)$('lobby').insertAdjacentHTML('afterbegin',`<p>${safe(t)}</p>`)};
-  const remoteView=i=>({t:'state',me:i,round,rounds:ROUNDS,turn,rev,field,logs:logs.slice(0,12),players:P.map(p=>({n:p.n,pts:p.pts,count:p.hand.length,ai:!!p.aiMode,rank:ranks.indexOf(p.i)+1,abilities:p.i==i?[...p.ab]:null})),hand:P[i].hand.map((c,j)=>({...c,index:j,dim:!usable(c,P[i],!!P[i].useBr)})),prompt:abilityPrompts.get(i)||(prompt&&prompt.player==i?{...prompt,hack:!P[i].used&&HACK_ENABLED?P[i].hack:null}:null),waitingAbility:abilityWaiting.has(i),result:resultScreen,visuals:visualEvents,actions:{dup:!!P[i].dup,swap:!!P[i].swap,hidden:!!P[i].hidden,sp:P[i].sp||0,l7:!!P[i].l7,born:!!P[i].born,eight:!!P[i].eight,fused:!!P[i].fused,br:P[i].br||0,useBr:!!P[i].useBr,forced:!!P[i].forced,stash:(P[i].stash||[]).length,jamUntil:P[i].jamUntil||0,maskUntil:P[i].maskUntil||0},abilities:AB,hackEnabled:HACK_ENABLED,exchangeEnabled:EXCHANGE_ENABLED,myHack:P[i].hack?HACK[P[i].hack][0]:null,hackUsed:!!P[i].used});
+  const remoteView=i=>({t:'state',me:i,round,rounds:ROUNDS,turn,rev,field,logs:logs.slice(0,12),players:P.map(p=>({n:p.n,pts:p.pts,count:p.hand.length,ai:!!p.aiMode,rank:ranks.indexOf(p.i)+1,abilities:p.i==i?[...p.ab]:null})),hand:P[i].hand.map((c,j)=>({...c,index:j,dim:!usable(c,P[i],!!P[i].useBr)})),prompt:abilityPrompts.get(i)||(prompt&&prompt.player==i?{...prompt,hack:!P[i].used&&HACK_ENABLED?P[i].hack:null}:null),waitingAbility:abilityWaiting.has(i),result:resultScreen,visuals:visualEvents,actions:{dup:!!P[i].dup,swap:!!P[i].swap,hidden:!!P[i].hidden,sp:P[i].sp||0,l7:!!P[i].l7,born:!!P[i].born,eight:!!P[i].eight,fused:!!P[i].fused,br:P[i].br||0,useBr:!!P[i].useBr,forced:!!P[i].forced,stash:(P[i].stash||[]).length,jamUntil:P[i].jamUntil||0,maskUntil:P[i].maskUntil||0},abilities:AB,hackEnabled:HACK_ENABLED,exchangeEnabled:EXCHANGE_ENABLED,stairsEnabled:STAIRS_ENABLED,myHack:P[i].hack?HACK[P[i].hack][0]:null,hackUsed:!!P[i].used});
   function sync(){if(!host||!started)return;P.forEach((p,i)=>{if(i&&p.conn?.open)p.conn.send(remoteView(i))});}
-  function sendLobbySettings(){if(!host||started)return;P.forEach((p,i)=>{if(i&&p.conn?.open)p.conn.send({t:'lobbySettings',hackEnabled:HACK_ENABLED,exchangeEnabled:EXCHANGE_ENABLED})})}
-  function lobbyView(){if(host&&!started){const r=$('sr'),a=$('sa');if(r&&a){ROUNDS=Number(r.value)||ROUNDS;PICKS=Number(a.value)||PICKS}}const names=P.filter(p=>p.conn||p.i==0).map(p=>safe(p.n));$('lobby').innerHTML=`<h1>異能大富豪 通信対戦 <small class="version">v0.9.36 β</small></h1><p>部屋番号：<strong>${safe(roomCode)}</strong></p><div class="row">${names.map(n=>`<div class="p">${n}</div>`).join('')}</div>`+(host?`<label>ラウンド数 <select id="sr">${opts([1,2,3,4,5],ROUNDS)}</select></label> <label>能力獲得数 <select id="sa">${opts([1,2,3,4,5],PICKS)}</select></label><p><label style="display:inline-flex;align-items:center;gap:8px;min-height:44px"><input id="hackEnabled" type="checkbox" ${HACK_ENABLED?'checked':''} style="width:22px;height:22px;accent-color:var(--gold)"> ハッキングスキルを使用する</label></p><p><label style="display:inline-flex;align-items:center;gap:8px;min-height:44px"><input id="exchangeEnabled" type="checkbox" ${EXCHANGE_ENABLED?'checked':''} style="width:22px;height:22px;accent-color:var(--gold)"> 順位によるカード交換を使用する</label></p><p><button class="b" id="start">開始（空席はCPU）</button></p>`:'<p>ホストの開始を待っています</p>');if(host){$('sr').onchange=e=>{ROUNDS=Number(e.target.value)};$('sa').onchange=e=>{PICKS=Number(e.target.value)};$('hackEnabled').onchange=e=>{HACK_ENABLED=e.target.checked;sendLobbySettings()};$('exchangeEnabled').onchange=e=>{EXCHANGE_ENABLED=e.target.checked;sendLobbySettings()};$('start').onclick=()=>{ROUNDS=+$('sr').value;PICKS=+$('sa').value;HACK_ENABLED=$('hackEnabled').checked;EXCHANGE_ENABLED=$('exchangeEnabled').checked;started=true;$('cancelMatch').hidden=false;P.forEach((p,i)=>{p.cpu=!(i==0||p.conn?.open)});$('lobby').style.display='none';$('gamearea').style.display='block';sync();game()};}}
+  function sendLobbySettings(){if(!host||started)return;P.forEach((p,i)=>{if(i&&p.conn?.open)p.conn.send({t:'lobbySettings',hackEnabled:HACK_ENABLED,exchangeEnabled:EXCHANGE_ENABLED,stairsEnabled:STAIRS_ENABLED})})}
+  function lobbyView(){if(host&&!started){const r=$('sr'),a=$('sa');if(r&&a){ROUNDS=Number(r.value)||ROUNDS;PICKS=Number(a.value)||PICKS}}const names=P.filter(p=>p.conn||p.i==0).map(p=>safe(p.n));$('lobby').innerHTML=`<h1>異能大富豪 通信対戦 <small class="version">v0.9.37 β</small></h1><p>部屋番号：<strong>${safe(roomCode)}</strong></p><div class="row">${names.map(n=>`<div class="p">${n}</div>`).join('')}</div>`+(host?`<label>ラウンド数 <select id="sr">${opts([1,2,3,4,5],ROUNDS)}</select></label> <label>能力獲得数 <select id="sa">${opts([1,2,3,4,5],PICKS)}</select></label><p><label style="display:inline-flex;align-items:center;gap:8px;min-height:44px"><input id="hackEnabled" type="checkbox" ${HACK_ENABLED?'checked':''} style="width:22px;height:22px;accent-color:var(--gold)"> ハッキングスキルを使用する</label></p><p><label style="display:inline-flex;align-items:center;gap:8px;min-height:44px"><input id="exchangeEnabled" type="checkbox" ${EXCHANGE_ENABLED?'checked':''} style="width:22px;height:22px;accent-color:var(--gold)"> 順位によるカード交換を使用する</label></p><p><label style="display:inline-flex;align-items:center;gap:8px;min-height:44px"><input id="stairsEnabled" type="checkbox" ${STAIRS_ENABLED?'checked':''} style="width:22px;height:22px;accent-color:var(--gold)"> 階段を使用する（同じマーク・連続3枚以上）</label></p><p><button class="b" id="start">開始（空席はCPU）</button></p>`:'<p>ホストの開始を待っています</p>');if(host){$('sr').onchange=e=>{ROUNDS=Number(e.target.value)};$('sa').onchange=e=>{PICKS=Number(e.target.value)};$('hackEnabled').onchange=e=>{HACK_ENABLED=e.target.checked;sendLobbySettings()};$('exchangeEnabled').onchange=e=>{EXCHANGE_ENABLED=e.target.checked;sendLobbySettings()};$('stairsEnabled').onchange=e=>{STAIRS_ENABLED=e.target.checked;sendLobbySettings()};$('start').onclick=()=>{ROUNDS=+$('sr').value;PICKS=+$('sa').value;HACK_ENABLED=$('hackEnabled').checked;EXCHANGE_ENABLED=$('exchangeEnabled').checked;STAIRS_ENABLED=$('stairsEnabled').checked;started=true;$('cancelMatch').hidden=false;P.forEach((p,i)=>{p.cpu=!(i==0||p.conn?.open)});$('lobby').style.display='none';$('gamearea').style.display='block';sync();game()};}}
   function cancelMatch(){
     if(!host||!started)return;
     if(!window.confirm('対戦を中止しますか？\n全員の対戦が終了し、現在の進行状況は失われます。'))return;
@@ -238,31 +238,36 @@ let ROUNDS=5,PICKS=1,HACK_ENABLED=true,EXCHANGE_ENABLED=true;
     setTimeout(()=>{peer?.destroy();window.location.reload()},180);
   }
   $('cancelMatch').addEventListener('click',cancelMatch);
-  function hostCreate(){if(!window.Peer)return status('PeerJSを読み込めません');host=true;roomCode=String(1000+Math.random()*9000|0);peer=new Peer('inou-daifugo-'+roomCode);peer.on('open',()=>{P[0].n=($('nick').value.trim()||'ホスト').slice(0,12);P[0].cpu=false;lobbyView()});peer.on('error',e=>status('接続エラー：'+e.type));peer.on('connection',c=>{c.on('data',d=>{let i=P.findIndex(p=>p.conn===c);if(d?.t==='hackDefense'&&i>0){submitDefense(i,d);return}if(d?.t==='aiMode'&&i>0){setAiMode(i,d.enabled===true);return}if(d?.t=='chat'&&i>0){acceptChat(i,d.text);return}if(d?.t=='join'){if(started||P.filter(p=>p.conn).length>=3){c.send({t:'full'});return}i=P.findIndex((p,j)=>j>0&&!p.conn);if(i<0)return;P[i].conn=c;P[i].cpu=false;P[i].n=String(d.name||'参加者').slice(0,12);c.send({t:'seat',i});c.send({t:'chatHistory',messages:chatHistory});lobbyView();P.forEach((p,j)=>{if(j&&p.conn?.open)p.conn.send({t:'lobby',names:P.filter(q=>q.conn||q.i==0).map(q=>q.n),code:roomCode,hackEnabled:HACK_ENABLED,exchangeEnabled:EXCHANGE_ENABLED})})}else if(d?.t=='answer'&&i==pending?.player&&d.serial==pending.serial){pending.resolve(d);pending=null}else if(d?.t==='action'&&abilityPending.has(i)&&d.serial===abilityPrompts.get(i)?.serial){
+  function hostCreate(){if(!window.Peer)return status('PeerJSを読み込めません');host=true;roomCode=String(1000+Math.random()*9000|0);peer=new Peer('inou-daifugo-'+roomCode);peer.on('open',()=>{P[0].n=($('nick').value.trim()||'ホスト').slice(0,12);P[0].cpu=false;lobbyView()});peer.on('error',e=>status('接続エラー：'+e.type));peer.on('connection',c=>{c.on('data',d=>{let i=P.findIndex(p=>p.conn===c);if(d?.t==='hackDefense'&&i>0){submitDefense(i,d);return}if(d?.t==='aiMode'&&i>0){setAiMode(i,d.enabled===true);return}if(d?.t=='chat'&&i>0){acceptChat(i,d.text);return}if(d?.t=='join'){if(started||P.filter(p=>p.conn).length>=3){c.send({t:'full'});return}i=P.findIndex((p,j)=>j>0&&!p.conn);if(i<0)return;P[i].conn=c;P[i].cpu=false;P[i].n=String(d.name||'参加者').slice(0,12);c.send({t:'seat',i});c.send({t:'chatHistory',messages:chatHistory});lobbyView();P.forEach((p,j)=>{if(j&&p.conn?.open)p.conn.send({t:'lobby',names:P.filter(q=>q.conn||q.i==0).map(q=>q.n),code:roomCode,hackEnabled:HACK_ENABLED,exchangeEnabled:EXCHANGE_ENABLED,stairsEnabled:STAIRS_ENABLED})})}else if(d?.t=='answer'&&i==pending?.player&&d.serial==pending.serial){pending.resolve(d);pending=null}else if(d?.t==='action'&&abilityPending.has(i)&&d.serial===abilityPrompts.get(i)?.serial){
       const entry=abilityPending.get(i);if(d.choice==='modal'&&(entry.choices.includes(d.key)||d.key==='re'&&entry.again))entry.finish(d.key);
      }else if(d?.t==='block'){blockHack(d.id)}else if(d?.t==='action'&&i==actor&&prompt?.player==i&&d.serial==prompt.serial){remoteAction(i,d)}});c.on('close',()=>{const i=P.findIndex(p=>p.conn===c);if(i<1)return;P[i].conn=null;P[i].cpu=true;if(!started)lobbyView();else{P[i].n+='(CPU)';if(abilityPending.has(i))abilityPending.get(i).finish('__timeout__');if(pending?.player==i){pending.resolve({choice:'cancel',indices:[]});pending=null}sync()}})})}
-  function joinRoom(){if(!window.Peer)return status('PeerJSを読み込めません');roomCode=$('code').value.trim();if(!/^\d{4}$/.test(roomCode))return status('4桁の部屋番号を入力してください');peer=new Peer();peer.on('error',e=>status('接続エラー：'+e.type));peer.on('open',()=>{connection=peer.connect('inou-daifugo-'+roomCode,{reliable:true});connection.on('open',()=>connection.send({t:'join',name:($('nick').value.trim()||'参加者').slice(0,12)}));connection.on('data',d=>{if(d.t==='hackCutin'){hackCutin(d.label);return}else if(d.t==='hackRoulette'){showRoulette(d.kind,d.round);return}else if(d.t==='hackFeedback'){guestHackFeedback(d.message);return}else if(d.t==='hackChallenge'){showDefense(d);return}else if(d.t==='hackClose'){closeDefense(d.id);return}else if(d.t=='chat'){receiveChat(d.msg)}else if(d.t=='chatHistory'){for(const m of d.messages||[])receiveChat(m)}else if(d.t==='lobbySettings'){const status=$('guestHackSetting');if(status)status.textContent='ハッキングスキル：'+(d.hackEnabled?'あり':'なし');const ex=$('guestExchangeSetting');if(ex)ex.textContent='順位カード交換：'+(d.exchangeEnabled?'あり':'なし')}else if(d.t=='lobby'){$('lobby').innerHTML=`<h1>部屋 ${safe(d.code)}</h1><p>${d.names.map(safe).join(' / ')}</p><p>開始を待っています</p><p id="guestHackSetting">ハッキングスキル：${d.hackEnabled?'あり':'なし'}</p><p id="guestExchangeSetting">順位カード交換：${d.exchangeEnabled?'あり':'なし'}</p>`}else if(d.t=='state'){started=true;$('lobby').style.display='none';$('gamearea').style.display='block';if(d.prompt?.serial!==lastGuestPromptSerial){guestSelection.clear();lastGuestPromptSerial=d.prompt?.serial??null}if(guestView?.result&&!d.result&&d.round===guestView.result.round){d.result=guestView.result}guestView=d;localAiMode=!!d.players[d.me]?.ai;drawGuest();receiveVisuals(d.visuals)}else if(d.t=='roundResult'){if(guestView){guestView={...guestView,result:d.result,prompt:null};drawGuest()}}else if(d.t=='finished'){if(d.result){guestView={...guestView,result:d.result,prompt:null};drawGuest()}else if(!guestView?.result)$('act').innerHTML='<section class="resultPanel">対戦終了。ホストの次の開始を待っています。</section>'}else if(d.t=='cancelled'){guestView=null;$('hand').innerHTML='';$('act').innerHTML='<section class="resultPanel"><h2>対戦が中止されました</h2><p>ホストが対戦を中止しました。新しい部屋に参加してください。</p></section>'}else if(d.t=='full')status('満員または開始済みです')});connection.on('close',()=>status('ホストとの接続が切れました'))})}
+  function joinRoom(){if(!window.Peer)return status('PeerJSを読み込めません');roomCode=$('code').value.trim();if(!/^\d{4}$/.test(roomCode))return status('4桁の部屋番号を入力してください');peer=new Peer();peer.on('error',e=>status('接続エラー：'+e.type));peer.on('open',()=>{connection=peer.connect('inou-daifugo-'+roomCode,{reliable:true});connection.on('open',()=>connection.send({t:'join',name:($('nick').value.trim()||'参加者').slice(0,12)}));connection.on('data',d=>{if(d.t==='hackCutin'){hackCutin(d.label);return}else if(d.t==='hackRoulette'){showRoulette(d.kind,d.round);return}else if(d.t==='hackFeedback'){guestHackFeedback(d.message);return}else if(d.t==='hackChallenge'){showDefense(d);return}else if(d.t==='hackClose'){closeDefense(d.id);return}else if(d.t=='chat'){receiveChat(d.msg)}else if(d.t=='chatHistory'){for(const m of d.messages||[])receiveChat(m)}else if(d.t==='lobbySettings'){const status=$('guestHackSetting');if(status)status.textContent='ハッキングスキル：'+(d.hackEnabled?'あり':'なし');const ex=$('guestExchangeSetting');if(ex)ex.textContent='順位カード交換：'+(d.exchangeEnabled?'あり':'なし');const st=$('guestStairsSetting');if(st)st.textContent='階段：'+(d.stairsEnabled?'あり':'なし')}else if(d.t=='lobby'){$('lobby').innerHTML=`<h1>部屋 ${safe(d.code)}</h1><p>${d.names.map(safe).join(' / ')}</p><p>開始を待っています</p><p id="guestHackSetting">ハッキングスキル：${d.hackEnabled?'あり':'なし'}</p><p id="guestExchangeSetting">順位カード交換：${d.exchangeEnabled?'あり':'なし'}</p><p id="guestStairsSetting">階段：${d.stairsEnabled?'あり':'なし'}</p>`}else if(d.t=='state'){started=true;$('lobby').style.display='none';$('gamearea').style.display='block';if(d.prompt?.serial!==lastGuestPromptSerial){guestSelection.clear();lastGuestPromptSerial=d.prompt?.serial??null}if(guestView?.result&&!d.result&&d.round===guestView.result.round){d.result=guestView.result}guestView=d;localAiMode=!!d.players[d.me]?.ai;drawGuest();receiveVisuals(d.visuals)}else if(d.t=='roundResult'){if(guestView){guestView={...guestView,result:d.result,prompt:null};drawGuest()}}else if(d.t=='finished'){if(d.result){guestView={...guestView,result:d.result,prompt:null};drawGuest()}else if(!guestView?.result)$('act').innerHTML='<section class="resultPanel">対戦終了。ホストの次の開始を待っています。</section>'}else if(d.t=='cancelled'){guestView=null;$('hand').innerHTML='';$('act').innerHTML='<section class="resultPanel"><h2>対戦が中止されました</h2><p>ホストが対戦を中止しました。新しい部屋に参加してください。</p></section>'}else if(d.t=='full')status('満員または開始済みです')});connection.on('close',()=>status('ホストとの接続が切れました'))})}
   function guestSend(choice,indices=[],extra={}){if(connection?.open&&guestView?.prompt)connection.send({t:'action',serial:guestView.prompt.serial,choice,indices,...extra});guestSelection.clear()}
   function guestCanPlay(v,selected){
     if(!v?.prompt||v.prompt.kind!=='hand'||v.prompt.label!=='play'||!selected.length)return false;
-    const cards=selected.map(i=>v.hand.find(c=>c.index===i));
-    if(cards.some(c=>!c))return false;
+    const cards=selected.map(i=>v.hand.find(c=>c.index===i));if(cards.some(c=>!c))return false;
     const ranks=cards.filter(c=>c.r<16).map(c=>c.r);
-    if(ranks.length&&ranks.some(r=>r!==ranks[0]))return false;
+    const group=!ranks.length?16:ranks.every(r=>r===ranks[0])?ranks[0]:0;
+    let kind='group',r=group;
+    if(!group){
+      if(!v.stairsEnabled||cards.length<3||cards.some(c=>c.r===16))return false;
+      const a=[...cards].sort((x,y)=>x.r-y.r);
+      if(a.some((c,i)=>c.s!==a[0].s||(i>0&&c.r!==a[i-1].r+1)))return false;
+      kind='stairs';r=a[0].r;
+    }
     const owned=new Set(v.players[v.me].abilities||[]);
     if(owned.has('jest')&&cards.some(c=>c.r===16)&&v.hand.filter(c=>c.r===16).length<=3&&v.hand.some(c=>c.r<16))return false;
     if(!v.field)return true;
-    const f=v.field;
+    const f=v.field;if(kind!==(f.kind||'group')||cards.length!==f.n)return false;
+    if(kind==='stairs')return v.rev&&!v.actions?.useBr?r<f.r:r>f.r;
     if(cards.length===1&&cards[0].r===3&&cards[0].s==='♠'&&((f.r===16&&(f.n===1||owned.has('neo')))||(f.r===15&&f.n===1&&owned.has('fin'))))return true;
-    if(cards.length!==f.n||f.r===16)return false;
-    if(cards.every(c=>c.r===16))return true;
-    const r=ranks[0];
+    if(f.r===16)return false;if(r===16)return true;
     return v.rev&&!v.actions?.useBr?r<f.r:r>f.r;
   }
-  function drawGuest(){const v=guestView;if(!v)return;document.body.classList.toggle("rev",!!v.rev);const pr=v.prompt;const mine=pr?.kind=='hand'&&!localAiMode;const selected=[...guestSelection];const canSubmit=guestCanPlay(v,selected);const cards=v.hand;const cs=cards.filter(c=>guestSelection.has(c.index));$('info').textContent=`ラウンド ${v.round}/${v.rounds} ${v.rev?'革命中':''} ${v.hackEnabled?'💻あり':'💻なし'}`;
+  function drawGuest(){const v=guestView;if(!v)return;document.body.classList.toggle("rev",!!v.rev);const pr=v.prompt;const mine=pr?.kind=='hand'&&!localAiMode;const selected=[...guestSelection];const canSubmit=guestCanPlay(v,selected);const cards=v.hand;const cs=cards.filter(c=>guestSelection.has(c.index));$('info').textContent=`ラウンド ${v.round}/${v.rounds} ${v.rev?'革命中':''} ${v.hackEnabled?'💻あり':'💻なし'} ${v.stairsEnabled?'🪜階段あり':''}`;
     $('cpus').innerHTML=v.players.filter((p,i)=>i!=v.me).map(p=>`<div class="p ${v.turn==v.players.indexOf(p)?'turn':''}"><b>${safe(p.n)}</b> ${p.ai?'<span class="aiBadge">AI</span> ':''}${p.pts}点<br>${p.rank?p.rank+'位':p.count+'枚'}</div>`).join('');
     $('me').innerHTML=guestAiMenu(localAiMode)+`<b>${safe(v.players[v.me].n)}</b> ${v.players[v.me].pts}点<br>`+`<p style="color:var(--gold)">💻 ${safe(v.myHack||'ハッキングなし')}${v.hackUsed?'（使用済み）':''}</p>`+abBox((v.players[v.me].abilities||[]).length,(v.players[v.me].abilities||[]).map(k=>`<b>${safe(AB[k]?.[0]||k)}</b>：${safe(AB[k]?.[1]||'')}`).concat(pr?.hack||v.myHack?['<b>💻 '+safe(v.myHack||HACK[pr.hack]?.[0]||'')+'</b>：'+safe(HACK[pr?.hack]?.[1]||Object.values(HACK).find(x=>x[0]===v.myHack)?.[1]||'')+(v.hackUsed?'（使用済み）':'')]:[]).join('<br>'));
-    $('field').innerHTML=v.field?`<div>${safe(v.players[v.field.by].n)}の場</div><div class="row">${v.field.cards.map(c=>face(c)).join('')}</div>`:'場は空です';
+    $('field').innerHTML=v.field?`<div>${safe(v.players[v.field.by].n)}の場${v.field.kind==='stairs'?'（階段）':''}</div><div class="row">${v.field.cards.map(c=>face(c)).join('')}</div>`:'場は空です';
     $('hand').innerHTML=cards.map(c=>face(c,(guestSelection.has(c.index)?'sel':'')+(pr?.label==='play'&&c.dim?' dim':''),`data-i="${c.index}"`)).join('');
     $('log').textContent=v.logs.join(' / ');let h='';if(pr){if(pr.kind=='modal')h=`<div class="box" style="width:100%">${pr.deadline?'<div id="abilityCountdown" class="countdown"></div>':''}${pr.html}</div>`;else{h=`<div>${safe(pr.label)}</div>`;if(pr.label=='play'&&!localAiMode){h+=`<div id="turnCountdown" class="countdown"></div><button class="b" data-choice="play" ${canSubmit?'':'disabled'}>出す</button> <button class="b" data-choice="pass">パス</button>`;const p=v.players[v.me],owned=new Set(p.abilities||[]),flags=v.actions||{};
       const btn=(key,label)=>` <button class="b" data-choice="${key}">${label}</button>`;
@@ -294,7 +299,7 @@ let ROUNDS=5,PICKS=1,HACK_ENABLED=true,EXCHANGE_ENABLED=true;
   }
   function remoteAsk(i,label,need=1){if(label==='play'&&P[i].aiMode)return Promise.resolve(ai(P[i]));return new Promise(resolve=>{const serial=++promptSerial;prompt={kind:'hand',player:i,serial,hack:!P[i].used&&P[i].hack,label,need,optional:label.includes('任意'),stash:P[i].stash?.length||0};pending={player:i,serial,resolve};if(label.startsWith('カード交換')){prompt.deadline=Date.now()+TURN_LIMIT_MS;clearTimeout(remoteTurnTimer);remoteTurnTimer=setTimeout(()=>{if(pending?.serial===serial){say(`${P[i].n}の交換選択が時間切れになりました`);finishRemotePrompt(null)}},TURN_LIMIT_MS)}if(label=='play'){prompt.deadline=Date.now()+TURN_LIMIT_MS-(P[i].timePenalty?15000:0);P[i].timePenalty=false;clearTimeout(remoteTurnTimer);remoteTurnTimer=setTimeout(()=>{if(pending?.serial==serial){say(`${P[i].n}は時間切れで自動パス`);finishRemotePrompt(null)}},Math.max(1000,prompt.deadline-Date.now()))}sync()})}
   function remoteModal(i,html){return new Promise(resolve=>{const serial=++promptSerial;prompt={kind:'modal',player:i,serial,html,deadline:abilityDeadline||undefined};pending={player:i,serial,resolve:d=>resolve(d.key)};sync()})}
-  $('lobby').innerHTML='<h1>異能大富豪 通信対戦 <small class="version">v0.9.36 β</small></h1><p><label>名前 <input id="nick" maxlength="12"></label></p><button class="b" id="create">部屋を作る</button><p><label>部屋番号 <input id="code" maxlength="4" inputmode="numeric"></label> <button class="b" id="join">参加</button></p>';
+  $('lobby').innerHTML='<h1>異能大富豪 通信対戦 <small class="version">v0.9.37 β</small></h1><p><label>名前 <input id="nick" maxlength="12"></label></p><button class="b" id="create">部屋を作る</button><p><label>部屋番号 <input id="code" maxlength="4" inputmode="numeric"></label> <button class="b" id="join">参加</button></p>';
   $('create').onclick=hostCreate;$('join').onclick=joinRoom;
 
 const opts=(a,v)=>a.map(n=>`<option ${n==v?"selected":""}>${n}</option>`).join("");
@@ -386,12 +391,31 @@ const say=t=>{logs.unshift(t);render()};
 const alive=p=>!ranks.includes(p.i);
 const setRank=cs=>{const x=cs.filter(c=>c.r<16);if(!x.length)return 16;return x.every(c=>c.r==x[0].r)?x[0].r:0};
 const str=r=>rev&&r<16?18-r:r;
-function legal(cs,normal,p=P[0]){const r0=setRank(cs);if(!cs.length||!r0)return false;const r=boost(r0,cs,p,rev&&!normal);if(!field)return true;
- if(field.king===p.i){if(r<15)return false;if(cs.length==field.n)return true}
- if(s3(cs,p))return true;
- if(cs.length!=field.n||field.r==16)return false;if(r==16)return true;return rev&&!normal?r<field.r:r>field.r}
-const banned=(p,cs)=>p.ab.has("jest")&&cs.some(c=>c.r==16)&&p.hand.filter(c=>c.r==16).length<=3&&p.hand.some(c=>c.r<16);
-const s3=(cs,p=P[0])=>field&&cs.length==1&&cs[0].r==3&&cs[0].s=="♠"&&(field.r==16&&(field.n==1||p.ab.has("neo"))||field.r==15&&field.n==1&&p.ab.has("fin"));
+  function playShape(cs){
+    if(!cs?.length)return null;
+    const group=setRank(cs);
+    if(group)return {kind:'group',rank:group,n:cs.length};
+    if(!STAIRS_ENABLED||cs.length<3||cs.some(c=>c.r===16))return null;
+    const ordered=[...cs].sort((a,b)=>a.r-b.r);
+    if(ordered.some((c,i)=>c.s!==ordered[0].s||(i>0&&c.r!==ordered[i-1].r+1)))return null;
+    return {kind:'stairs',rank:ordered[0].r,n:cs.length,suit:ordered[0].s};
+  }
+
+function legal(cs,normal,p=P[0]){
+   const shape=playShape(cs);if(!shape)return false;
+   if(!field)return true;
+   const fieldKind=field.kind||'group';
+   if(shape.kind!==fieldKind||cs.length!==field.n)return false;
+   if(shape.kind==='stairs')return rev&&!normal?shape.rank<field.r:shape.rank>field.r;
+   const r=boost(shape.rank,cs,p,rev&&!normal);
+   if(field.king===p.i){if(r<15)return false;return true}
+   if(s3(cs,p))return true;
+   if(field.r===16)return false;
+   if(r===16)return true;
+   return rev&&!normal?r<field.r:r>field.r;
+  }
+  const banned=(p,cs)=>p.ab.has("jest")&&cs.some(c=>c.r==16)&&p.hand.filter(c=>c.r==16).length<=3&&p.hand.some(c=>c.r<16);
+const s3=(cs,p=P[0])=>field&&(field.kind||'group')==='group'&&cs.length==1&&cs[0].r==3&&cs[0].s=="♠"&&(field.r==16&&(field.n==1||p.ab.has("neo"))||field.r==15&&field.n==1&&p.ab.has("fin"));
 const unflip=()=>{if(flip){rev=!rev;flip=false}};
 const hurt=(q,t)=>{if(q.i)return;say(t);let box=$("fx");if(!box){box=document.createElement("div");box.id="fx";box.style.cssText="position:fixed;top:30%;left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;z-index:9";document.body.append(box)}
  const e=document.createElement("div");e.textContent=t;e.style.cssText="background:#3b0d18;color:#fff;border:2px solid #ff6b6b;border-radius:10px;padding:14px 24px;font-weight:700;font-size:18px;box-shadow:0 0 30px #ff3b3b99";box.append(e);setTimeout(()=>e.remove(),2600);
@@ -404,14 +428,21 @@ const fx=k=>{broadcastVisual('ability',k);chain=chain.then(()=>new Promise(done=
  e.style.cssText=`position:fixed;top:calc(env(safe-area-inset-top,0px) + 6px);right:6px;max-width:45vw;pointer-events:none;z-index:8`;
  e.innerHTML=`<div style="text-align:center;background:#10151ded;color:#fff;border:3px solid ${col};border-radius:12px;padding:6px 12px;box-shadow:0 0 18px ${col}"><div style="font-size:28px">${icon}</div><b style="font-size:13px;color:${col}">${k}</b></div>`;
  document.body.append(e);if(!matchMedia("(prefers-reduced-motion:reduce)").matches)e.firstChild.animate(MOVE[m],{duration:450,easing:"ease-out"});setTimeout(()=>{e.remove();done()},1100)}))};
-const can=p=>{const x=p.hand.find(c=>s3([c],p));if(x)return[x];const jk=p.hand.filter(c=>c.r==16);
+const can=p=>{if(field&&(field.kind||'group')==='stairs'){const n=field.n;for(const suit of '♠♥♦♣')for(let start=3;start<=16-n;start++){const a=[];for(let r=start;r<start+n;r++){const c=p.hand.find(c=>c.r===r&&c.s===suit);if(c)a.push(c)}if(a.length===n&&legal(a,false,p)&&!banned(p,a))return a}return null}const x=p.hand.find(c=>s3([c],p));if(x)return[x];const jk=p.hand.filter(c=>c.r==16);
  for(const c of p.hand){const s=p.hand.filter(d=>d.r==c.r).concat(c.r<16?jk:[]).slice(0,field.n);if(s.length==field.n&&legal(s,false,p)&&!banned(p,s))return s}};
 // 数字ごとの補充（3・6・8は既存）
 const SUP=[14,15,4,5,7,9,10,11,12,13],supName=r=>(r==14?"1":nm(r))+"の補充";
 SUP.forEach((r,i)=>{AB["s"+r]=[supName(r),`ラウンド開始時に${r==14?"1":nm(r)}を1枚得る。`];
  FX[supName(r)]="📦 "+["#ff8a65","#ba68c8","#a1887f","#4dd0e1","#ffd54f","#ffb74d","#aed581","#7986cb","#f06292","#e57373"][i]+" d"});
 const take=(p,i)=>{const [c]=p.stash.splice(i,1);if(p.ab.has("g10_bx"))c.rich=true;p.hand.push(c);sort(p.hand)};
-const usable=(c,me=P[0],normal=useBr)=>{if(!field)return !banned(me,[c]);if(s3([c],me))return true;const jk=me.hand.filter(d=>d.r==16&&d!=c);
+const usable=(c,me=P[0],normal=useBr)=>{
+   if(STAIRS_ENABLED&&(!field||(field.kind||'group')==='stairs')){
+    const n=field?field.n:3;const suit=me.hand.filter(x=>x.s===c.s&&x.r<16);
+    for(let start=3;start<=16-n;start++){const a=[];for(let r=start;r<start+n;r++){const x=suit.find(y=>y.r===r);if(x)a.push(x)}
+      if(a.length===n&&a.includes(c)&&legal(a,normal,me)&&!banned(me,a))return true;
+    }
+   }
+   if(field&&(field.kind||'group')==='stairs')return false;if(!field)return !banned(me,[c]);if(s3([c],me))return true;const jk=me.hand.filter(d=>d.r==16&&d!=c);
  return (c.r<16?[c.r]:[16,...me.hand.map(d=>d.r).filter(r=>r<16)]).some(r=>{const s=[c,...me.hand.filter(d=>d!=c&&d.r==r&&r<16),...jk].slice(0,field.n);return s.length==field.n&&legal(s,normal,me)&&!banned(me,s)})};
 const revFx=t=>{broadcastVisual('revolution',t);chain=chain.then(()=>new Promise(done=>{const e=document.createElement("div"),still=matchMedia("(prefers-reduced-motion:reduce)").matches;
  e.style.cssText="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:10;background:#8b0020cc";
@@ -641,12 +672,12 @@ const fired=(p,k)=>{if(host&&started&&p.i!==0)broadcastVisual('ability',k);const
 function render(){
    if(host&&started)sync();
  document.body.classList.toggle("rev",rev);
- $("info").textContent=`ラウンド ${round}/${ROUNDS}　${rev?"革命中（弱い数字が勝つ）":"通常"}　ハッキング${HACK_ENABLED?'あり':'なし'}`;
+ $("info").textContent=`ラウンド ${round}/${ROUNDS}　${rev?"革命中（弱い数字が勝つ）":"通常"}　ハッキング${HACK_ENABLED?'あり':'なし'}　階段${STAIRS_ENABLED?'あり':'なし'}`;
  const st=p=>ranks.includes(p.i)?`${ranks.indexOf(p.i)+1}位で上がり`:`残り${p.hand.length}枚`;
  $("cpus").innerHTML=P.slice(1).map(p=>`<div class="p ${turn===p.i?"turn":""}"><b>${p.n}</b> ${p.aiMode?'<span class="aiBadge">AI</span> ':''}${p.pts}点<br>${st(p)}${aiMenu(p.i,false)}</div>`).join("");
  const me=P[0];$("me").className="p"+(turn==0?" turn":"");
  $("me").innerHTML=aiMenu(0,true)+`<b>あなた</b> ${me.pts}点・${st(me)}<br>`+`<p style="color:var(--gold)">💻 ${me.hack?safe(HACK[me.hack][0]):'ハッキングなし'}${me.used?'（使用済み）':''}</p>`+abBox(me.ab.size,[...me.ab].map(k=>`<b>${AB[k][0]}</b>${k=="br"?`(残${me.br})`:""}：${AB[k][1]}`).concat(me.hack?[`<b>💻 ${safe(HACK[me.hack][0])}</b>：${safe(HACK[me.hack][1])}${me.used?'（使用済み）':''}`]:[]).join("<br>"));
- $("field").innerHTML=field?`<div>${P[field.by].n}の場</div><div class="row">${field.cards.map(c=>face(c)).join("")}</div>`:"場は空です";
+ $("field").innerHTML=field?`<div>${P[field.by].n}の場${field.kind==='stairs'?'（階段）':''}</div><div class="row">${field.cards.map(c=>face(c)).join("")}</div>`:"場は空です";
  $("field").innerHTML+=logs.slice(0,3).filter(t=>t.includes("能力が発動")).map(t=>`<b style="color:var(--gold)">${t}</b>`).join("");
  $("hand").innerHTML=me.hand.map((c,i)=>face(c,(sel.has(c)?"sel":"")+(mode=="play"&&!usable(c)?" dim":""),`data-i="${i}"`)).join("");
  let a="";const cs=[...sel];
@@ -693,8 +724,19 @@ function ai(p){
  if(p.ab.has("hid")&&!p.hidden&&round<ROUNDS&&p.hand.length>3&&p.hand.at(-1).r>=15)USE.hide(p,p.hand.at(-1));
  if(p.ab.has("fuse")&&!p.fused&&!rev){const i=p.hand.findIndex((c,i)=>c.r<9&&p.hand[i+1]?.r==c.r);if(i>=0)fuse(p,p.hand.slice(i,i+2))}
  const find=normal=>{const g={};p.hand.forEach(c=>(g[c.r]=g[c.r]||[]).push(c));const jk=g[16]||[];
-  let o=[];for(const k in g){let s=g[k];if(field){if(s.length<field.n&&k<16)s=s.concat(jk);s=s.slice(0,field.n)}if(legal(s,normal,p)&&!banned(p,s))o.push(s)}
-  const v=s=>{const r=setRank(s);return (r==16?20:normal?r:str(r))+(field&&g[s[0].r].length>field.n?4:0)+s.filter(c=>c.r==16&&r<16).length*8};
+  let o=[];
+    if(STAIRS_ENABLED&&(!field||(field.kind||'group')==='stairs')){
+      const sizes=field?[field.n]:[3,4,5,6,7,8,9,10,11,12,13];
+      for(const suit of '♠♥♦♣')for(const n of sizes){
+        if(n<3)continue;
+        for(let start=3;start<=16-n;start++){
+          const a=[];for(let r=start;r<start+n;r++){const c=p.hand.find(c=>c.r===r&&c.s===suit);if(c)a.push(c)}
+          if(a.length===n&&legal(a,normal,p)&&!banned(p,a))o.push(a);
+        }
+      }
+    }
+    for(const k in g){let s=g[k];if(field){if(s.length<field.n&&k<16)s=s.concat(jk);s=s.slice(0,field.n)}if((!field||(field.kind||'group')==='group')&&legal(s,normal,p)&&!banned(p,s))o.push(s)}
+  const v=s=>{const sh=playShape(s),r=sh?.rank||16;return (r==16?20:normal?r:str(r))-(sh?.kind==='stairs'?s.length*1.2:0)+(field&&g[s[0].r].length>field.n?4:0)+s.filter(c=>c.r==16&&r<16).length*8};
   return o.sort((a,b)=>v(a)-v(b))[0]};
  let m=find(false);
  if(!m){const c=p.hand.find(c=>s3([c],p));if(c)m=[c]}
@@ -702,10 +744,18 @@ function ai(p){
  if(!m&&rev&&p.ab.has("br")&&p.br){m=find(true);if(m)m.normal=true}
  return m||null}
 async function play(p,cs,normal){
+   const shape=playShape(cs);if(!shape)return;
+   if(shape.kind==='stairs'){
+     p.hand=p.hand.filter(c=>!cs.includes(c));
+     field={kind:'stairs',cards:cs,n:cs.length,r:shape.rank,base:shape.rank,by:p.i,cut:false};
+     say(`${p.n}：階段 ${cs.map(c=>c.s+nm(c.r)).join(' ')}`);
+     p.played=true;finish(p,cs.at(-1).r);sync();return;
+   }
+
  if(normal&&!legal(cs,false,p)){p.br--;fired(p,"ルールブレイカー")}
  const big=boost(setRank(cs),cs,p,rev&&!normal);p.hand=p.hand.filter(c=>!cs.includes(c));const r=setRank(cs),back=s3(cs,p);
  if(back){if(field.r==15)fired(p,"Final♠3返し");else if(field.n>1)fired(p,"新・♠3返し")}
- field={cards:cs,n:cs.length,r:big,base:r,by:p.i,cut:back};if(big!=r)fired(p,"大軍勢");if(back){say("スペード3返し！");banner("s3","♠3返し！")}say(`${p.n}：${cs.map(c=>nm(c.r)).join(" ")}`);
+ field={kind:'group',cards:cs,n:cs.length,r:big,base:r,by:p.i,cut:back};if(big!=r)fired(p,"大軍勢");if(back){say("スペード3返し！");banner("s3","♠3返し！")}say(`${p.n}：${cs.map(c=>nm(c.r)).join(" ")}`);
  if(cs.length>=(p.ab.has("tr")?3:4)){rev=!rev;say(rev?"革命！":"革命返し！");revFx(rev!=flip?"革命":"革命返し");
   if(++p.revs==2&&p.ab.has("star")){p.pts+=2;fired(p,"話題の革命家")}
   if(p.ab.has("tr_bx")){field.cut=true;fired(p,"狂気の革命家")}
@@ -890,7 +940,7 @@ async function playRound(){
     }
     }
    if(p.bound||hijack){}else if(human(p)&&!p.aiMode){p.useBr=false;useBr=false;cs=await ask("play");normal=p.i==0?useBr:p.useBr}else{await sleep(p.cpu?800:250);cs=ai(p);normal=cs?.normal}if(!p.bound){if(p.forced&&!cs&&field&&!hijack)cs=can(p);p.forced=false}
-   if(!alive(p)){}else if(cs){passes=0;await play(p,cs,normal);if(field.base==8||field.cut){await sleep(700);say(field.cut?"場が流れた":"8切り！");if(field.base==8)banner("cut","8切り！");if(field.base==8&&p.ab.has("chain"))p.chain=true;unflip();field=null;if(alive(p))continue}}
+   if(!alive(p)){}else if(cs){passes=0;await play(p,cs,normal);if((field.kind||'group')==='group'&&(field.base==8||field.cut)){await sleep(700);say(field.cut?"場が流れた":"8切り！");if(field.base==8)banner("cut","8切り！");if(field.base==8&&p.ab.has("chain"))p.chain=true;unflip();field=null;if(alive(p))continue}}
    else{passes++;if(p.bound){p.bound=false;say(`${p.n}は動けない…パス`);await sleep(700)}else await pass(p)}}
   if(field&&passes>=P.filter(q=>alive(q)&&q.i!=field.by).length){await sleep(600);const old=field,o=P[old.by];turn=old.by;field=null;unflip();passes=0;skips=0;render();
    if(old.base==13&&o.ab.has("gk_ax")&&alive(o)&&o.hand.length){actor=o.i;const d=o.cpu?o.hand[rev?o.hand.length-1:0]:(await ask("Kの覇道：1枚捨てられます（任意）"))?.[0];
